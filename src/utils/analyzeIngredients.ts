@@ -1,6 +1,7 @@
 import { INGREDIENT_DB, IngredientInfo, Severity, Benefit } from "@/data/ingredients";
 import { COSING_DB } from "@/data/cosing";
 import { FINNISH_NAMES } from "@/data/finnishNames";
+import { Inventory, inventoryKey } from "@/data/inventory";
 
 export interface AnalyzedIngredient {
   raw: string;
@@ -22,8 +23,10 @@ export interface AnalyzedIngredient {
 
 export interface AnalysisResult {
   ingredients: AnalyzedIngredient[];
-  /** How many of the ingredients were found in the database. */
+  /** How many of the ingredients were found in the database or the EU lists. */
   recognised: number;
+  /** How many of them have been assessed; the score is based on these. */
+  assessed: number;
   findings: AnalyzedIngredient[];
   /** Ingredients on the user's own allergen list. */
   ownAllergens: AnalyzedIngredient[];
@@ -181,17 +184,31 @@ function typoCount(token: string, name: string): number | undefined {
 
 type MatchKind = "exact" | "partial" | "fuzzy";
 
+/** Name on the EU lists. Parts of "A/B" count as synonyms, except in polymers. */
+function findInInventory(token: string, inventory: Inventory): IngredientInfo | undefined {
+  const whole = inventory.get(inventoryKey(token));
+  if (whole || /polymer|ferment/i.test(token)) return whole;
+  for (const part of token.split("/")) {
+    const info = part.trim().length > 3 ? inventory.get(inventoryKey(part)) : undefined;
+    if (info) return info;
+  }
+}
+
 /**
  * Ingredient lookup, from the most to the least certain:
  *   1. exact name or alias, also for each part of "Aqua/Water/Eau" and
  *      regardless of hyphens and spaces ("Phenoxy-Ethanol")
  *   2. a known name as whole words inside the token
- *   3. a known name with one or two typos (OCR mistakes)
+ *   3. a name on the EU lists, exactly
+ *   4. a known name with one or two typos (OCR mistakes)
+ *
+ * A partial match that is a concern goes before the EU lists, which would
+ * hide it: "Hydrolyzed Collagen" must keep the warning of Collagen.
  *
  * A wrong match is worse than no match, so anything less certain is left
  * unknown and shown as such.
  */
-function findMatch(token: string): { info: IngredientInfo; kind: MatchKind } | undefined {
+function findMatch(token: string, inventory?: Inventory): { info: IngredientInfo; kind: MatchKind } | undefined {
   const n = normalize(token);
   if (!n) return;
 
@@ -205,6 +222,12 @@ function findMatch(token: string): { info: IngredientInfo; kind: MatchKind } | u
   if (joined) return { info: joined, kind: "exact" };
 
   const partial = PARTIAL_NAMES.find(([name]) => containsPhrase(n, name));
+  const isConcern = partial?.[1].categories.some((c) => c !== "note");
+  if (partial && isConcern) return { info: partial[1], kind: "partial" };
+
+  const listed = inventory && findInInventory(token, inventory);
+  if (listed) return { info: listed, kind: "exact" };
+
   if (partial) return { info: partial[1], kind: "partial" };
 
   let best: { info: IngredientInfo; typos: number } | undefined;
@@ -238,14 +261,14 @@ export interface OwnAllergenLookup {
  * INCI name, an alias or a Finnish name, with a typo or two. Anything less
  * certain only yields suggestions: the user has to know what is searched for.
  */
-export function lookupOwnAllergen(entry: string): OwnAllergenLookup {
+export function lookupOwnAllergen(entry: string, inventory?: Inventory): OwnAllergenLookup {
   const n = normalize(entry);
   if (!n) return { suggestions: [] };
 
   const finnish = FINNISH_INDEX.get(n);
   if (finnish) return { info: finnish, suggestions: [] };
 
-  const found = findMatch(entry);
+  const found = findMatch(entry, inventory);
   if (found && found.kind !== "partial") return { info: found.info, suggestions: [] };
 
   for (const [name, info] of FINNISH_INDEX) {
@@ -267,6 +290,10 @@ export function lookupOwnAllergen(entry: string): OwnAllergenLookup {
   return { suggestions };
 }
 
+/** Name to show: the label's own wording unless the match says it better. */
+export const displayName = ({ raw, match, partialMatched }: AnalyzedIngredient) =>
+  match && !partialMatched && !match.unassessed ? match.name : raw;
+
 /**
  * Categories that rule a product out for the user instead of just lowering
  * its score. With one of these present the level can't be "good".
@@ -281,12 +308,13 @@ const OWN_ALLERGEN_WEIGHT = 8;
 export function analyzeIngredients(
   text: string,
   activeFilters: Record<Severity, boolean>,
-  customAllergens: string[] = []
+  customAllergens: string[] = [],
+  inventory?: Inventory
 ): AnalysisResult {
   const tokens = tokenizeInci(text);
 
   const own = customAllergens
-    .map((entry) => ({ entry, text: normalize(entry), info: lookupOwnAllergen(entry).info }))
+    .map((entry) => ({ entry, text: normalize(entry), info: lookupOwnAllergen(entry, inventory).info }))
     .filter((o) => o.text);
 
   // Map each token through the three-level lookup.
@@ -296,7 +324,7 @@ export function analyzeIngredients(
   const ingredients: AnalyzedIngredient[] = tokens.map((raw) => {
     const n = normalize(raw);
 
-    const result = findMatch(raw);
+    const result = findMatch(raw, inventory);
 
     const hit = own.find(
       (o) =>
@@ -313,7 +341,7 @@ export function analyzeIngredients(
         custom: hit.entry,
         match: {
           ...known,
-          name: result && result.kind !== "partial" ? result.info.name : raw,
+          name: result && result.kind !== "partial" && !known.unassessed ? result.info.name : raw,
           categories: ["allergen", ...categories],
           weight: Math.max(OWN_ALLERGEN_WEIGHT, known?.weight ?? 0),
           description: `Oma allergeenisi. ${known?.description ?? "Lisätty omissa asetuksissa."}`,
@@ -339,6 +367,7 @@ export function analyzeIngredients(
   const findings = ingredients.filter(isFinding);
   const ownAllergens = ingredients.filter((i) => i.custom);
   const recognised = ingredients.filter((i) => i.match).length;
+  const assessed = ingredients.filter((i) => i.match && !i.match.unassessed).length;
 
   const byCategory = {} as Record<Severity, AnalyzedIngredient[]>;
   (Object.keys(activeFilters) as Severity[]).forEach((k) => (byCategory[k] = []));
@@ -391,5 +420,5 @@ export function analyzeIngredients(
   const score = Math.max(0, Math.min(maxScore, Math.round(100 - deduction * 3 + benefitBonus)));
   const level: AnalysisResult["level"] = score >= 80 ? "good" : score >= 55 ? "ok" : "bad";
 
-  return { ingredients, recognised, findings, ownAllergens, byCategory, score, level, benefits };
+  return { ingredients, recognised, assessed, findings, ownAllergens, byCategory, score, level, benefits };
 }

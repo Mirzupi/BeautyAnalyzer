@@ -5,7 +5,7 @@ import { profileVerdict } from "@/utils/profileVerdict";
 import { cn } from "@/lib/utils";
 import { AlertTriangle } from "lucide-react";
 
-/** Below this share of recognised ingredients the score is only indicative. */
+/** Below this share of assessed ingredients the score is only indicative. */
 const MIN_COVERAGE = 0.7;
 
 interface Props {
@@ -13,10 +13,10 @@ interface Props {
 }
 
 export default function SummaryCard({ result }: Props) {
-  const { score, level, findings, ownAllergens, ingredients, recognised, benefits } = result;
+  const { score, level, findings, ownAllergens, ingredients, recognised, assessed, benefits } = result;
   const profile = getProfile(useProfiles((s) => s.activeProfileId));
   const verdict = profileVerdict(profile.id, result);
-  const lowCoverage = recognised / ingredients.length < MIN_COVERAGE;
+  const lowCoverage = assessed / ingredients.length < MIN_COVERAGE;
 
   const tone =
     level === "good"
@@ -54,6 +54,7 @@ export default function SummaryCard({ result }: Props) {
           <div className="text-right text-sm space-y-1 opacity-95">
             <p className="font-medium">{profile.name}</p>
             <p>{recognised}/{ingredients.length} tunnistettu</p>
+            <p>{assessed}/{ingredients.length} arvioitu</p>
             <p>{findings.length} huomiota</p>
           </div>
         </div>
@@ -61,8 +62,8 @@ export default function SummaryCard({ result }: Props) {
 
       {lowCoverage && (
         <p className="rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-sm">
-          Vain {recognised}/{ingredients.length} ainesosaa tunnistettiin, joten pisteet ovat
-          suuntaa antavia.
+          Vain {assessed}/{ingredients.length} ainesosaa on arvioitu, joten pisteet ovat suuntaa
+          antavia.
         </p>
       )}
 

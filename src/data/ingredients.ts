@@ -54,6 +54,11 @@ export interface IngredientInfo {
    * yhteenvetokortilla näytetään "☀️ Sisältää UV-suojaa" -merkintä.
    */
   benefits?: Benefit[];
+  /**
+   * Nimi tunnetaan EU:n luettelosta, mutta kukaan ei ole arvioinut aineen
+   * riskejä tähän sovellukseen. Näytetään käyttäjälle erikseen.
+   */
+  unassessed?: boolean;
 }
 
 export const INGREDIENT_DB: IngredientInfo[] = [

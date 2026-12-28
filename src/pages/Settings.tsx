@@ -2,6 +2,7 @@ import { useState } from "react";
 import { usePreferences } from "@/store/usePreferences";
 import { SEVERITY_META, Severity } from "@/data/ingredients";
 import { lookupOwnAllergen, tokenizeInci } from "@/utils/analyzeIngredients";
+import { useInventory } from "@/hooks/useInventory";
 import { Check, Plus, X } from "lucide-react";
 
 export default function Settings() {
@@ -96,7 +97,7 @@ interface OwnAllergenProps {
 
 /** One entry of the list, with what the analyser understood it to mean. */
 function OwnAllergen({ entry, onRemove, onReplace }: OwnAllergenProps) {
-  const { info, suggestions } = lookupOwnAllergen(entry);
+  const { info, suggestions } = lookupOwnAllergen(entry, useInventory());
   const sameName = info?.name.toLowerCase() === entry.toLowerCase();
 
   return (

@@ -216,7 +216,7 @@ export default function Search() {
           )}
         </>
       ) : (
-        <div className="grid gap-2">
+        <div className="grid grid-cols-1 gap-2">
           {filterInfo && !loading && results.length === 0 && (
             <p className="glass-card p-6 text-center text-sm">
               {filterInfo.total > 0
@@ -244,7 +244,7 @@ export default function Search() {
                   </div>
                 </div>
                 {inci ? (
-                  <p className="text-xs text-muted-foreground line-clamp-2 leading-snug w-full">
+                  <p className="text-xs text-muted-foreground line-clamp-2 break-words leading-snug w-full">
                     <span className="font-medium text-foreground">INCI: </span>
                     {inci}
                   </p>

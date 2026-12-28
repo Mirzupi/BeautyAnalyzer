@@ -40,7 +40,9 @@ export function tokenizeInci(text: string): string[] {
     text
       // Windows and old Mac line endings
       .replace(/\r\n?/g, "\n")
-      .replace(/^\s*(ingredients?|ainesosat|inci)\s*:/i, "")
+      // Product names and marketing text often precede the list itself. The
+      // lookahead keeps the text when no list follows the label.
+      .replace(/^[\s\S]*?\b(ingr[eé]dients?|ainesosat|inci)\s*:(?=[^,]*,)/i, "")
       // Parenthetical sub-entries such as "(AQUA)" or "(CI 77499)". Removed
       // before splitting so that commas inside them don't fragment names.
       .replace(/\([^)]*\)/g, " ")
@@ -113,6 +115,13 @@ const NAME_INDEX: Map<string, IngredientInfo> = (() => {
   return map;
 })();
 
+/** Names without spaces, for lists that write "Phenoxy-Ethanol" and the like. */
+const COMPACT_INDEX: Map<string, IngredientInfo> = new Map(
+  Array.from(NAME_INDEX.entries())
+    .reverse()
+    .map(([name, info]) => [name.replace(/ /g, ""), info])
+);
+
 /**
  * Names shorter than this are only matched exactly. Abbreviations such as
  * "MI", "TEA" or "SAP" would otherwise show up inside unrelated names.
@@ -171,7 +180,8 @@ type MatchKind = "exact" | "partial" | "fuzzy";
 
 /**
  * Ingredient lookup, from the most to the least certain:
- *   1. exact name or alias, also for each part of "Aqua/Water/Eau"
+ *   1. exact name or alias, also for each part of "Aqua/Water/Eau" and
+ *      regardless of hyphens and spaces ("Phenoxy-Ethanol")
  *   2. a known name as whole words inside the token
  *   3. a known name with one or two typos (OCR mistakes)
  *
@@ -186,6 +196,10 @@ function findMatch(token: string): { info: IngredientInfo; kind: MatchKind } | u
     const info = NAME_INDEX.get(candidate);
     if (info) return { info, kind: "exact" };
   }
+
+  const compact = n.replace(/ /g, "");
+  const joined = compact.length >= MIN_PARTIAL_LENGTH ? COMPACT_INDEX.get(compact) : undefined;
+  if (joined) return { info: joined, kind: "exact" };
 
   const partial = PARTIAL_NAMES.find(([name]) => containsPhrase(n, name));
   if (partial) return { info: partial[1], kind: "partial" };

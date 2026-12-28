@@ -15,6 +15,13 @@ describe("tokenizeInci", () => {
     ]);
   });
 
+  it("skips product text before the list, but not a list before a bare label", () => {
+    expect(tokenizeInci("Body lotion, 48h. www.example.com Ingredients: Aqua, Glycerin")).toEqual([
+      "Aqua", "Glycerin",
+    ]);
+    expect(tokenizeInci("Aqua, Glycerin\nIngredients:")).toContain("Aqua");
+  });
+
   it("keeps names with inner commas and slashes in one piece", () => {
     expect(tokenizeInci("1,2-Hexanediol, Caprylic/Capric Triglyceride")).toEqual([
       "1,2-Hexanediol", "Caprylic/Capric Triglyceride",
@@ -74,6 +81,12 @@ describe("scoring", () => {
   it("counts the user's own allergens in every profile", () => {
     const r = analyze("Aqua, Propylene Glycol", "vegan", ["propylene glycol"]);
     expect(r.findings.map((f) => f.raw)).toEqual(["Propylene Glycol"]);
+  });
+});
+
+describe("hyphenated names", () => {
+  it("does not read Phenoxy-Ethanol as ethanol", () => {
+    expect(nameOf("PHENOXY-ETHANOL")).toBe("Phenoxyethanol");
   });
 });
 

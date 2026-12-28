@@ -1,6 +1,6 @@
 import { AnalysisResult } from "@/utils/analyzeIngredients";
 import { BENEFIT_META } from "@/data/ingredients";
-import { useProfiles } from "@/store/useProfiles";
+import { getProfile, useProfiles } from "@/store/useProfiles";
 import { profileVerdict } from "@/utils/profileVerdict";
 import { cn } from "@/lib/utils";
 import { AlertTriangle } from "lucide-react";
@@ -14,11 +14,8 @@ interface Props {
 
 export default function SummaryCard({ result }: Props) {
   const { score, level, findings, ownAllergens, ingredients, recognised, benefits } = result;
-  const activeProfileIds = useProfiles((s) => s.activeProfileIds);
-
-  const verdicts = activeProfileIds
-    .map((id) => profileVerdict(id, result))
-    .filter((v) => v !== undefined);
+  const profile = getProfile(useProfiles((s) => s.activeProfileId));
+  const verdict = profileVerdict(profile.id, result);
   const lowCoverage = recognised / ingredients.length < MIN_COVERAGE;
 
   const tone =
@@ -55,6 +52,7 @@ export default function SummaryCard({ result }: Props) {
             <p className="text-sm font-medium mt-1">{label}</p>
           </div>
           <div className="text-right text-sm space-y-1 opacity-95">
+            <p className="font-medium">{profile.name}</p>
             <p>{recognised}/{ingredients.length} tunnistettu</p>
             <p>{findings.length} huomiota</p>
           </div>
@@ -68,14 +66,12 @@ export default function SummaryCard({ result }: Props) {
         </p>
       )}
 
-      {verdicts.length > 0 && (
-        <div className="glass-card p-4 space-y-1.5">
-          {verdicts.map(({ id, icon, text }) => (
-            <p key={id} className="text-sm font-medium flex items-center gap-2">
-              <span className="text-base leading-none" aria-hidden>{icon}</span>
-              {text}
-            </p>
-          ))}
+      {verdict && (
+        <div className="glass-card p-4">
+          <p className="text-sm font-medium flex items-center gap-2">
+            <span className="text-base leading-none" aria-hidden>{verdict.icon}</span>
+            {verdict.text}
+          </p>
         </div>
       )}
 

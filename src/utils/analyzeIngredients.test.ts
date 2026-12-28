@@ -2,10 +2,10 @@ import { describe, it, expect } from "vitest";
 import { analyzeIngredients, lookupOwnAllergen, tokenizeInci } from "./analyzeIngredients";
 import { FINNISH_NAMES } from "@/data/finnishNames";
 import { profileVerdict } from "./profileVerdict";
-import { mergeProfileEffects } from "@/store/useProfiles";
+import { getProfile } from "@/store/useProfiles";
 
 const analyze = (text: string, profile = "custom", own: string[] = []) =>
-  analyzeIngredients(text, mergeProfileEffects([profile]).filters, own);
+  analyzeIngredients(text, getProfile(profile).filters, own);
 
 const nameOf = (token: string) => analyze(token).ingredients[0]?.match?.name;
 

@@ -1,214 +1,153 @@
-// INCI Analyzer - Barcode Scanner View
-// Enter barcode number to look up product via Open Beauty Facts
-// All UI in Finnish
-
 import { useState } from "react";
-import SummaryCard from "../components/SummaryCard";
-import IngredientCard from "../components/IngredientCard";
-import { getByBarcode, type OBFProduct } from "../utils/obfApi";
-import { analyzeIngredients } from "../utils/analyzeIngredients";
-import { useProfiles } from "../stores/useProfiles";
-import { Barcode, Loader2, AlertCircle, Search, Package } from "lucide-react";
+import { Barcode, Loader2, Camera as CameraIcon, ScanLine } from "lucide-react";
+import { fetchOBFProduct, isNativeBarcodeAvailable, scanBarcode } from "@/utils/barcode";
+import AnalyzerView from "@/components/AnalyzerView";
+import { toast } from "sonner";
 
-export default function BarcodeScanner() {
-  const [barcode, setBarcode] = useState("");
-  const [product, setProduct] = useState<OBFProduct | null>(null);
+interface ProductData {
+  name: string;
+  brand?: string;
+  inci: string;
+  image?: string;
+}
+
+export default function BarcodeScannerPage() {
+  const [code, setCode] = useState("");
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const [searched, setSearched] = useState(false);
-  const { getActiveFilters } = useProfiles();
+  const [data, setData] = useState<ProductData | null>(null);
+  const [missingInci, setMissingInci] = useState(false);
+  const [useOcr, setUseOcr] = useState(false);
 
-  const handleSearch = async () => {
-    const cleanCode = barcode.trim();
-    if (!cleanCode) return;
+  const isNative = isNativeBarcodeAvailable();
 
+  const lookupCode = async (rawCode: string) => {
+    if (!rawCode.trim()) return;
     setLoading(true);
-    setError("");
-    setProduct(null);
-    setSearched(true);
-
+    setData(null);
+    setMissingInci(false);
+    setUseOcr(false);
     try {
-      const result = await getByBarcode(cleanCode);
-
-      if (!result) {
-        setError("Tuotetta ei löytynyt tällä viivakoodilla.");
+      const p = await fetchOBFProduct(rawCode);
+      if (!p) {
+        toast.error("Tuotetta ei löytynyt");
         return;
       }
-
-      setProduct(result);
-    } catch (err) {
-      setError("Haku epäonnistui. Tarkista verkkoyhteys ja yritä uudelleen.");
+      const product: ProductData = {
+        name: p.product_name || "Tuote",
+        brand: p.brands,
+        inci: p.ingredients_text || "",
+        image: p.image_front_url || p.image_url,
+      };
+      setData(product);
+      if (!product.inci) {
+        setMissingInci(true);
+        toast("Ainesosalista puuttuu", { icon: "📸" });
+      }
+    } catch {
+      toast.error("Haku epäonnistui");
     } finally {
       setLoading(false);
     }
   };
 
-  const inciText =
-    product?.ingredients_text_fi ||
-    product?.ingredients_text_en ||
-    product?.ingredients_text ||
-    "";
+  const scanNative = async () => {
+    try {
+      const content = await scanBarcode();
+      if (!content) {
+        toast.error("Skannaus peruttu tai oikeus evätty");
+        return;
+      }
+      setCode(content);
+      await lookupCode(content);
+    } catch {
+      toast.error("Skannaus epäonnistui");
+    }
+  };
 
-  const analysis = inciText
-    ? analyzeIngredients(inciText, getActiveFilters())
-    : null;
+  if (useOcr && data) {
+    return (
+      <div className="space-y-4">
+        <button onClick={() => setUseOcr(false)} className="text-sm text-primary-dark font-medium">
+          ← Takaisin
+        </button>
+        <div className="glass-card p-4">
+          <p className="text-sm font-medium mb-2">Liitä INCI-lista käsin</p>
+          <p className="text-xs text-muted-foreground">
+            Tuotteelle "{data.name}" ei löytynyt ainesosalistaa. Vaihda Kamera-välilehdelle skannataksesi pakkauksen tai liitä alle.
+          </p>
+        </div>
+        <AnalyzerView initialText="" productName={data.name} brand={data.brand} image={data.image} />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">
-      {/* Barcode input */}
-      <div className="flex gap-2">
-        <input
-          type="text"
-          value={barcode}
-          onChange={(e) => setBarcode(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") handleSearch();
-          }}
-          placeholder="Syötä viivakoodi (EAN / UPC)..."
-          inputMode="numeric"
-          className="flex-1 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm text-gray-700 placeholder:text-gray-400 focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-100"
-        />
-        <button
-          onClick={handleSearch}
-          disabled={loading || !barcode.trim()}
-          className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-        >
-          {loading ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
-            <Search className="h-4 w-4" />
-          )}
-          <span className="hidden sm:inline">Hae</span>
-        </button>
+      <div className="glass-card p-6 space-y-4">
+        <div className="flex items-center gap-3">
+          <div className="w-12 h-12 rounded-2xl mint-gradient flex items-center justify-center shadow-soft">
+            <Barcode className="w-6 h-6 text-primary-foreground" />
+          </div>
+          <div>
+            <h2 className="font-semibold">Viivakoodi</h2>
+            <p className="text-xs text-muted-foreground">
+              {isNative ? "Skannaa tai syötä koodi" : "Syötä EAN/UPC manuaalisesti"}
+            </p>
+          </div>
+        </div>
+
+        {isNative && (
+          <button
+            onClick={scanNative}
+            disabled={loading}
+            className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-xl bg-primary text-primary-foreground font-medium shadow-soft disabled:opacity-50"
+          >
+            <ScanLine className="w-4 h-4" /> Skannaa viivakoodi
+          </button>
+        )}
+
+        <div className="flex gap-2">
+          <input
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && lookupCode(code)}
+            placeholder="EAN-koodi…"
+            className="flex-1 p-3 rounded-xl bg-background border border-input text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+          />
+          <button
+            onClick={() => lookupCode(code)}
+            disabled={loading}
+            className="px-5 rounded-xl bg-primary text-primary-foreground font-medium shadow-soft disabled:opacity-50 flex items-center gap-2"
+          >
+            {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : "Hae"}
+          </button>
+        </div>
       </div>
 
-      {/* Processing */}
-      {loading && (
-        <div className="flex flex-col items-center gap-2 py-8 text-center">
-          <Loader2 className="h-8 w-8 animate-spin text-emerald-500" />
-          <p className="text-sm text-gray-500">Haetaan tuotetta...</p>
-        </div>
-      )}
-
-      {/* Error */}
-      {error && (
-        <div className="flex items-center gap-2 rounded-xl bg-rose-50 border border-rose-200 px-4 py-3 text-sm text-rose-700">
-          <AlertCircle className="h-4 w-4 shrink-0" />
-          <span>{error}</span>
-        </div>
-      )}
-
-      {/* Product found */}
-      {product && !loading && (
-        <div className="space-y-4">
-          {/* Product info card */}
-          <div className="rounded-xl border border-gray-200 bg-white shadow-sm overflow-hidden">
-            <div className="flex gap-4 p-4">
-              {/* Product image */}
-              <div className="h-24 w-24 shrink-0 overflow-hidden rounded-lg bg-gray-100">
-                {product.image_front_small_url ? (
-                  <img
-                    src={product.image_front_small_url}
-                    alt={product.product_name ?? "Tuote"}
-                    className="h-full w-full object-cover"
-                    onError={(e) => {
-                      (e.target as HTMLImageElement).style.display = "none";
-                    }}
-                  />
-                ) : (
-                  <div className="flex h-full w-full items-center justify-center text-gray-300">
-                    <Package className="h-8 w-8" />
-                  </div>
-                )}
-              </div>
-
-              {/* Info */}
-              <div className="flex-1 min-w-0">
-                <h2 className="text-base font-bold text-gray-900 truncate">
-                  {product.product_name ?? "Tuntematon tuote"}
-                </h2>
-                {product.brands && (
-                  <p className="text-sm text-gray-500 mt-0.5">{product.brands}</p>
-                )}
-                {product.quantity && (
-                  <p className="text-xs text-gray-400 mt-1">
-                    {product.quantity}
-                  </p>
-                )}
-                {product.categories_tags && product.categories_tags.length > 0 && (
-                  <div className="mt-2 flex flex-wrap gap-1">
-                    {product.categories_tags.slice(0, 3).map((cat) => (
-                      <span
-                        key={cat}
-                        className="rounded-full bg-gray-100 px-2 py-0.5 text-[10px] text-gray-600"
-                      >
-                        {cat.replace("en:", "")}
-                      </span>
-                    ))}
-                  </div>
-                )}
-                <p className="text-xs text-gray-400 mt-1">
-                  Viivakoodi: {product.code}
-                </p>
-              </div>
+      {data && (
+        <>
+          <div className="glass-card p-4 flex gap-3 items-center">
+            {data.image && <img src={data.image} alt={data.name} className="w-16 h-16 rounded-xl object-cover" />}
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold truncate">{data.name}</p>
+              {data.brand && <p className="text-xs text-muted-foreground truncate">{data.brand}</p>}
             </div>
           </div>
 
-          {/* INCI text */}
-          {inciText && (
-            <div className="rounded-xl bg-white border border-gray-200 p-4 shadow-sm">
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-2">
-                INCI-lista
-              </h3>
-              <p className="text-xs text-gray-600 whitespace-pre-wrap leading-relaxed max-h-32 overflow-y-auto">
-                {inciText}
-              </p>
+          {missingInci ? (
+            <div className="glass-card p-4 text-center space-y-3">
+              <p className="text-sm">Ainesosalistaa ei löytynyt tästä tuotteesta.</p>
+              <button
+                onClick={() => setUseOcr(true)}
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-primary text-primary-foreground font-medium shadow-soft"
+              >
+                <CameraIcon className="w-4 h-4" /> Skannaa pakkaus OCR:llä
+              </button>
             </div>
+          ) : (
+            <AnalyzerView initialText={data.inci} productName={data.name} brand={data.brand} image={data.image} />
           )}
-
-          {/* Analysis */}
-          {analysis && (
-            <div className="space-y-3">
-              <SummaryCard result={analysis} />
-
-              <div className="space-y-2">
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500 px-1">
-                  Ainesosat ({analysis.found}/{analysis.total} tunnistettu
-                  {analysis.unknown > 0 && `, ${analysis.unknown} tuntematonta`})
-                </h3>
-                {analysis.items.map((item, idx) => (
-                  <IngredientCard
-                    key={`${item.token}-${idx}`}
-                    token={item.token}
-                    match={item.match}
-                    position={item.position}
-                  />
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* No INCI */}
-          {!inciText && (
-            <div className="flex items-center gap-2 rounded-xl bg-amber-50 border border-amber-200 px-4 py-3 text-sm text-amber-700">
-              <AlertCircle className="h-4 w-4 shrink-0" />
-              <span>
-                Tuotteella ei ole INCI-tietoja Open Beauty Facts -tietokannassa
-              </span>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Initial state */}
-      {!searched && !loading && (
-        <div className="flex flex-col items-center gap-3 py-8 text-center">
-          <Barcode className="h-10 w-10 text-emerald-300" />
-          <p className="text-sm text-gray-500 max-w-xs">
-            Syötä tuotteen viivakoodi yllä olevaan kenttään hakeaksesi
-            tuotetiedot ja INCI-analyysin
-          </p>
-        </div>
+        </>
       )}
     </div>
   );

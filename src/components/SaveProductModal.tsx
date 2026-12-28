@@ -1,296 +1,284 @@
-// INCI Analyzer - Save Product Modal Component
-// Bottom-sheet modal for saving analyzed products to favorites
-
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { X, Star } from "lucide-react";
-import { toast } from "sonner";
-import type { AnalysisResult } from "../utils/analyzeIngredients";
-import { BENEFIT_META } from "../data/ingredients";
-import { useFavorites, type SavedProduct } from "../stores/useFavorites";
+import { ProductCategory, FavoriteItem } from "@/store/useFavorites";
+import { AnalysisResult } from "@/utils/analyzeIngredients";
+import { BENEFIT_META } from "@/data/ingredients";
 
-interface SaveProductModalProps {
-  open: boolean;
-  onClose: () => void;
-  analysis: AnalysisResult;
-}
-
-const CATEGORIES = [
-  { group: "Kasvohoito", items: ["Kosteusvoide", "Seerumi", "Puhdistustuote", "Kasvovesi", "Silmänympärysvoide", "Kasvonaamio"] },
-  { group: "Vartalonhoito", items: ["Kehonvoide", "Käsivoide", "Aurinkosuoja", "Deodorantti"] },
-  { group: "Hiustenhoito", items: ["Shampoo", "Hoitoaine", "Hiusnaamio"] },
-  { group: "Meikki", items: ["Meikkivoide", "Huulipuna", "Ripsiväri", "Luomiväri", "Kynsilakka", "Meikkipohja"] },
+// Ryhmäotsikot select-elementtiä varten
+const CATEGORY_OPTIONS: Array<{ label: string; group?: true }> = [
+  { label: "── Kasvojenhoito ──", group: true },
+  { label: "Kasvovoide (päivä)" },
+  { label: "Kasvovoide (yö)" },
+  { label: "Seerumi" },
+  { label: "Silmänympärysvoide" },
+  { label: "Kasvovesi / Toner" },
+  { label: "Esanssi" },
+  { label: "Kasvokuorinta" },
+  { label: "Kasvonaamio" },
+  { label: "Puhdistustuote" },
+  { label: "Meikkinpoistotuote" },
+  { label: "Misellivesi" },
+  { label: "Aurinkosuoja (kasvot)" },
+  { label: "Huulirasva / Huulihoito" },
+  { label: "Primer / Meikinalusta" },
+  { label: "── Meikki ──", group: true },
+  { label: "Meikkivoide / Foundation" },
+  { label: "BB-voide / CC-voide" },
+  { label: "Peiteväri / Concealer" },
+  { label: "Puuteri" },
+  { label: "Poskipuna / Blush" },
+  { label: "Korostusväri / Highlighter" },
+  { label: "Kontuuri" },
+  { label: "Ripsiväri" },
+  { label: "Luomiväri / Eyeshadow" },
+  { label: "Silmärajauskynä / Eyeliner" },
+  { label: "Kulmaväri / Kulmageeli" },
+  { label: "Huulipuna" },
+  { label: "Huulikiilto" },
+  { label: "Huuliviiva" },
+  { label: "Setting spray" },
+  { label: "── Kehonhoito ──", group: true },
+  { label: "Kehonvoide" },
+  { label: "Käsivoide" },
+  { label: "Jalkavoide" },
+  { label: "Vartalokuorinta" },
+  { label: "Aurinkosuoja (vartalo)" },
+  { label: "Itserusketustuote" },
+  { label: "Deodorantti / Antiperspirantti" },
+  { label: "── Hiustenhoito ──", group: true },
+  { label: "Shampoo" },
+  { label: "Hoitoaine" },
+  { label: "Hiusnaamio" },
+  { label: "Hiusöljy" },
+  { label: "Stylingtuote" },
+  { label: "Kuivashampoo" },
+  { label: "Hiusväri" },
+  { label: "── Kynnet ──", group: true },
+  { label: "Kynsilakka" },
+  { label: "Kynsienhoito" },
+  { label: "── Tuoksut ──", group: true },
+  { label: "Parfyymi / Hajuvesi" },
+  { label: "Koloñenvesi / EDT" },
+  { label: "── Muut ──", group: true },
+  { label: "Parranhoitotuote" },
+  { label: "Intiimituote" },
+  { label: "Muu" },
 ];
 
+const GOLD = "linear-gradient(135deg,#A07830,#E8C96A,#F5E090,#C8A040,#8A6420)";
+
+interface Props {
+  open: boolean;
+  onClose: () => void;
+  onSave: (item: FavoriteItem) => void;
+  result: AnalysisResult;
+  inci: string;
+  initialName?: string;
+  initialBrand?: string;
+  initialBarcode?: string;
+  image?: string;
+  profileId: string;
+}
+
 export default function SaveProductModal({
-  open,
-  onClose,
-  analysis,
-}: SaveProductModalProps) {
-  const { addProduct } = useFavorites();
-
-  const [brand, setBrand] = useState("");
-  const [productName, setProductName] = useState("");
-  const [category, setCategory] = useState("");
+  open, onClose, onSave,
+  result, inci,
+  initialName = "", initialBrand = "", initialBarcode = "",
+  image, profileId,
+}: Props) {
+  const [name, setName] = useState(initialName);
+  const [brand, setBrand] = useState(initialBrand);
+  const [category, setCategory] = useState<ProductCategory | "">("");
   const [size, setSize] = useState("");
-  const [barcode, setBarcode] = useState("");
-  const [rating, setRating] = useState(0);
+  const [barcode, setBarcode] = useState(initialBarcode);
+  const [userNotes, setUserNotes] = useState("");
+  const [userRating, setUserRating] = useState(0);
   const [hoverRating, setHoverRating] = useState(0);
-  const [notes, setNotes] = useState("");
-
-  // Reset form when opening
-  useEffect(() => {
-    if (open) {
-      setBrand("");
-      setProductName("");
-      setCategory("");
-      setSize("");
-      setBarcode("");
-      setRating(0);
-      setHoverRating(0);
-      setNotes("");
-    }
-  }, [open]);
-
-  const handleSave = () => {
-    if (!productName.trim()) {
-      toast.error("Anna tuotteen nimi");
-      return;
-    }
-
-    const saved: SavedProduct = {
-      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      brand: brand.trim(),
-      name: productName.trim(),
-      category: category || "Muu",
-      barcode: barcode.trim() || undefined,
-      size: size.trim() || undefined,
-      rating,
-      notes: notes.trim() || undefined,
-      analysis,
-      createdAt: new Date().toISOString(),
-    };
-
-    addProduct(saved);
-    toast.success("Tuote tallennettu suosikkeihin! 🎉");
-    onClose();
-  };
 
   if (!open) return null;
 
+  const handleSave = () => {
+    const item: FavoriteItem = {
+      id: crypto.randomUUID(),
+      name: name.trim() || "Tuntematon tuote",
+      brand: brand.trim() || undefined,
+      inci,
+      score: result.score,
+      image,
+      profileId,
+      createdAt: Date.now(),
+      category: category || undefined,
+      size: size.trim() || undefined,
+      barcode: barcode.trim() || undefined,
+      userRating: userRating || undefined,
+      userNotes: userNotes.trim() || undefined,
+      ingredientCount: result.ingredients.length,
+      findingCount: result.findings.length,
+      flaggedIngredients: result.findings.map((f) => f.match?.name ?? f.raw).filter(Boolean),
+      detectedBenefits: result.benefits.map((b) => BENEFIT_META[b.benefit]?.label ?? b.benefit).filter(Boolean),
+    };
+    onSave(item);
+    onClose();
+  };
+
+  const inputStyle: React.CSSProperties = {
+    width: "100%", padding: "10px 12px",
+    borderRadius: 10, border: "1px solid rgba(196,151,62,0.25)",
+    background: "rgba(255,255,255,0.9)", fontFamily: "'DM Sans', sans-serif",
+    fontSize: 13.5, color: "#1E1E1E", outline: "none",
+  };
+
+  const labelStyle: React.CSSProperties = {
+    fontSize: 11, fontWeight: 600, letterSpacing: "1.5px",
+    textTransform: "uppercase", color: "#888", marginBottom: 4, display: "block",
+  };
+
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center">
-      {/* Overlay */}
-      <div
-        className="absolute inset-0 bg-black/40 backdrop-blur-sm"
-        onClick={onClose}
-      />
+    <div
+      style={{
+        position: "fixed", inset: 0, zIndex: 100,
+        background: "rgba(0,0,0,0.45)", backdropFilter: "blur(4px)",
+        display: "flex", alignItems: "flex-end", justifyContent: "center",
+      }}
+      onClick={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <div style={{
+        width: "100%", maxWidth: 720,
+        background: "#fff", borderRadius: "24px 24px 0 0",
+        padding: "0 0 40px",
+        maxHeight: "90vh", overflowY: "auto",
+      }}>
+        {/* Gold top bar */}
+        <div style={{ height: 3, borderRadius: "24px 24px 0 0", background: GOLD }} />
 
-      {/* Bottom sheet */}
-      <div className="relative z-10 w-full max-w-lg rounded-t-2xl sm:rounded-2xl bg-white shadow-xl max-h-[90vh] overflow-y-auto">
-        {/* Handle bar (mobile) */}
-        <div className="flex justify-center pt-2 pb-1 sm:hidden">
-          <div className="h-1.5 w-10 rounded-full bg-gray-300" />
-        </div>
+        <div style={{ padding: "20px 24px 0" }}>
+          {/* Header */}
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
+            <span style={{
+              fontSize: 10, letterSpacing: "2px", textTransform: "uppercase", fontWeight: 700,
+              background: "linear-gradient(90deg,#A07830,#C8A040)",
+              WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent",
+            }}>
+              Tallenna omiin suosikkeihin
+            </span>
+            <button onClick={onClose} style={{ background: "none", border: "none", cursor: "pointer", padding: 4 }}>
+              <X size={18} color="#999" />
+            </button>
+          </div>
 
-        {/* Header */}
-        <div className="sticky top-0 z-20 flex items-center justify-between border-b border-gray-100 bg-white px-5 py-3">
-          <h2 className="text-lg font-semibold text-gray-900">
-            Tallenna tuote
-          </h2>
-          <button
-            onClick={onClose}
-            className="rounded-full p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600 transition-colors"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-
-        <div className="px-5 py-4 space-y-5">
-          {/* Analysis summary */}
-          <div className="rounded-xl bg-[#E8F4EE] p-4 border border-emerald-100">
-            <div className="flex items-center gap-3">
-              <div
-                className={`flex h-12 w-12 items-center justify-center rounded-full font-bold text-lg ${
-                  analysis.level === "good"
-                    ? "bg-emerald-100 text-emerald-700"
-                    : analysis.level === "ok"
-                      ? "bg-amber-100 text-amber-700"
-                      : "bg-rose-100 text-rose-700"
-                }`}
-              >
-                {analysis.score}
+          {/* Analyysituloksen yhteenveto */}
+          <div style={{
+            background: "#E8F4EE", borderRadius: 14, padding: "12px 16px",
+            marginBottom: 20, display: "flex", gap: 16, alignItems: "center",
+          }}>
+            {image && <img src={image} alt="" style={{ width: 48, height: 48, borderRadius: 10, objectFit: "cover" }} />}
+            <div style={{ flex: 1 }}>
+              <div style={{ fontSize: 13, fontWeight: 600, color: "#1a1a1a" }}>
+                Pisteet: {result.score}/100 · {result.ingredients.length} ainesosaa
               </div>
-              <div className="flex-1">
-                <p className="text-sm font-semibold text-gray-800">
-                  Pisteytys: {analysis.score}/100
-                </p>
-                <p className="text-xs text-gray-500">
-                  {analysis.flaggedCount} huomioitavaa · {analysis.benefitCount} hyötyä
-                </p>
-                {analysis.benefits.length > 0 && (
-                  <div className="flex flex-wrap gap-1 mt-1">
-                    {analysis.benefits.slice(0, 4).map((b) => (
-                      <span key={b.benefit} className="text-xs">
-                        {BENEFIT_META[b.benefit].emoji}
-                      </span>
-                    ))}
-                  </div>
-                )}
+              <div style={{ fontSize: 12, color: "#666", marginTop: 2 }}>
+                {result.findings.length > 0
+                  ? `${result.findings.length} huomioitavaa ainesosaa`
+                  : "Ei huomioitavia ainesosia"}
+                {result.benefits.length > 0 && ` · ${result.benefits.length} etua havaittu`}
               </div>
             </div>
           </div>
 
-          {/* Form fields */}
-          <div className="space-y-4">
-            {/* Brand */}
-            <div>
-              <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">
-                Merkki
-              </label>
-              <input
-                type="text"
-                value={brand}
-                onChange={(e) => setBrand(e.target.value)}
-                placeholder="Esim. LV, Lumene, The Ordinary"
-                className="w-full rounded-xl border border-gray-200 px-3.5 py-2.5 text-sm text-gray-900 placeholder-gray-400 focus:border-emerald-400 focus:ring-1 focus:ring-emerald-400 outline-none transition-colors"
-              />
+          {/* Lomake */}
+          <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+              <div>
+                <label style={labelStyle}>Merkki</label>
+                <input value={brand} onChange={(e) => setBrand(e.target.value)} placeholder="esim. Vichy" style={inputStyle} />
+              </div>
+              <div>
+                <label style={labelStyle}>Tuotteen nimi</label>
+                <input value={name} onChange={(e) => setName(e.target.value)} placeholder="esim. Mineral 89" style={inputStyle} />
+              </div>
             </div>
 
-            {/* Product name */}
-            <div>
-              <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">
-                Tuotteen nimi <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="text"
-                value={productName}
-                onChange={(e) => setProductName(e.target.value)}
-                placeholder="Esim. Kosteusvoide normaalille iholle"
-                className="w-full rounded-xl border border-gray-200 px-3.5 py-2.5 text-sm text-gray-900 placeholder-gray-400 focus:border-emerald-400 focus:ring-1 focus:ring-emerald-400 outline-none transition-colors"
-              />
-            </div>
-
-            {/* Category (grouped select) */}
-            <div>
-              <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">
-                Kategoria
-              </label>
-              <select
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-                className="w-full rounded-xl border border-gray-200 px-3.5 py-2.5 text-sm text-gray-900 focus:border-emerald-400 focus:ring-1 focus:ring-emerald-400 outline-none transition-colors bg-white"
-              >
-                <option value="">Valitse kategoria</option>
-                {CATEGORIES.map((group) => (
-                  <optgroup key={group.group} label={group.group}>
-                    {group.items.map((item) => (
-                      <option key={item} value={item}>
-                        {item}
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+              <div>
+                <label style={labelStyle}>Kategoria</label>
+                <select
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value as ProductCategory | "")}
+                  style={{ ...inputStyle, appearance: "none", cursor: "pointer" }}
+                >
+                  <option value="">Valitse...</option>
+                  {CATEGORY_OPTIONS.map((opt, i) =>
+                    opt.group ? (
+                      <option key={i} disabled style={{ color: "#aaa", fontStyle: "italic" }}>
+                        {opt.label}
                       </option>
-                    ))}
-                  </optgroup>
-                ))}
-                <option value="Muu">Muu</option>
-              </select>
-            </div>
-
-            {/* Size + Barcode row */}
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">
-                  Koko
-                </label>
-                <input
-                  type="text"
-                  value={size}
-                  onChange={(e) => setSize(e.target.value)}
-                  placeholder="Esim. 50ml"
-                  className="w-full rounded-xl border border-gray-200 px-3.5 py-2.5 text-sm text-gray-900 placeholder-gray-400 focus:border-emerald-400 focus:ring-1 focus:ring-emerald-400 outline-none transition-colors"
-                />
+                    ) : (
+                      <option key={opt.label} value={opt.label}>{opt.label}</option>
+                    )
+                  )}
+                </select>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">
-                  Viivakoodi
-                </label>
-                <input
-                  type="text"
-                  value={barcode}
-                  onChange={(e) => setBarcode(e.target.value)}
-                  placeholder="EAN-koodi"
-                  className="w-full rounded-xl border border-gray-200 px-3.5 py-2.5 text-sm text-gray-900 placeholder-gray-400 focus:border-emerald-400 focus:ring-1 focus:ring-emerald-400 outline-none transition-colors"
-                />
+                <label style={labelStyle}>Koko</label>
+                <input value={size} onChange={(e) => setSize(e.target.value)} placeholder="esim. 50 ml" style={inputStyle} />
               </div>
             </div>
 
-            {/* Rating (5 stars) */}
             <div>
-              <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">
-                Oma arvosana
-              </label>
-              <div className="flex items-center gap-1">
+              <label style={labelStyle}>Viivakoodi (EAN)</label>
+              <input value={barcode} onChange={(e) => setBarcode(e.target.value)} placeholder="esim. 3337875797207" style={inputStyle} inputMode="numeric" />
+            </div>
+
+            <div>
+              <label style={labelStyle}>Oma arvosana</label>
+              <div style={{ display: "flex", gap: 6, marginTop: 4 }}>
                 {[1, 2, 3, 4, 5].map((star) => (
                   <button
                     key={star}
-                    type="button"
-                    onClick={() => setRating(star)}
+                    onClick={() => setUserRating(star === userRating ? 0 : star)}
                     onMouseEnter={() => setHoverRating(star)}
                     onMouseLeave={() => setHoverRating(0)}
-                    className="p-0.5 transition-transform hover:scale-110"
+                    style={{ background: "none", border: "none", cursor: "pointer", padding: 2 }}
                   >
                     <Star
-                      className={`h-6 w-6 ${
-                        star <= (hoverRating || rating)
-                          ? "fill-amber-400 text-amber-400"
-                          : "text-gray-300"
-                      }`}
+                      size={28}
+                      fill={(hoverRating || userRating) >= star ? "#C8A040" : "none"}
+                      stroke={(hoverRating || userRating) >= star ? "#C8A040" : "#ccc"}
+                      strokeWidth={1.5}
                     />
                   </button>
                 ))}
-                {rating > 0 && (
-                  <span className="ml-2 text-xs text-gray-500">
-                    {rating === 1
-                      ? "Huono"
-                      : rating === 2
-                        ? "Kohtalainen"
-                        : rating === 3
-                          ? "Hyvä"
-                          : rating === 4
-                            ? "Erittäin hyvä"
-                            : "Erinomainen"}
-                  </span>
+                {userRating > 0 && (
+                  <span style={{ fontSize: 12, color: "#999", alignSelf: "center", marginLeft: 4 }}>{userRating}/5</span>
                 )}
               </div>
             </div>
 
-            {/* Notes */}
             <div>
-              <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">
-                Muistiinpanot
-              </label>
+              <label style={labelStyle}>Omat muistiinpanot</label>
               <textarea
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="Omat muistiinpanot tuotteesta..."
+                value={userNotes}
+                onChange={(e) => setUserNotes(e.target.value)}
+                placeholder="esim. Sopii hyvin kuivalle iholle talvella..."
                 rows={3}
-                className="w-full rounded-xl border border-gray-200 px-3.5 py-2.5 text-sm text-gray-900 placeholder-gray-400 focus:border-emerald-400 focus:ring-1 focus:ring-emerald-400 outline-none transition-colors resize-none"
+                style={{ ...inputStyle, resize: "none", lineHeight: 1.6 }}
               />
             </div>
-          </div>
 
-          {/* Actions */}
-          <div className="flex gap-3 pt-2">
-            <button
-              onClick={onClose}
-              className="flex-1 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-600 hover:bg-gray-50 transition-colors"
-            >
-              Peruuta
-            </button>
             <button
               onClick={handleSave}
-              className="flex-1 rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-medium text-white hover:bg-emerald-600 transition-colors shadow-sm"
+              style={{
+                width: "100%", padding: "14px", borderRadius: 14,
+                border: "none", cursor: "pointer",
+                background: GOLD, color: "#fff",
+                fontFamily: "'DM Sans', sans-serif", fontSize: 14, fontWeight: 600,
+                letterSpacing: "0.5px", marginTop: 4,
+              }}
             >
-              Tallenna
+              Tallenna omiin suosikkeihin
             </button>
+
           </div>
         </div>
       </div>

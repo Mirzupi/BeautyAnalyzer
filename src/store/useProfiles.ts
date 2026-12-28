@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { FilterMap, DEFAULT_FILTERS } from "./usePreferences";
+import { FilterMap, DEFAULT_FILTERS, usePreferences } from "./usePreferences";
 import type { ActiveAttrs } from "@/utils/filterOBFResults";
 import type { Severity } from "@/data/ingredients";
 
@@ -9,8 +9,7 @@ export interface Profile {
   name: string;
   /**
    * Categories highlighted in the analyzer view (used for ingredient scoring).
-   * Tightly focused on the profile's primary concern. Multiple profiles can
-   * be combined — see `mergeProfileEffects`.
+   * Tightly focused on the profile's primary concern.
    */
   filters: FilterMap;
   /**
@@ -76,98 +75,45 @@ export const PRESET_PROFILES: Profile[] = [
   },
 ];
 
-/**
- * Compute the merged FilterMap and ActiveAttrs from a set of active profile
- * IDs. Any flag enabled in any selected profile is enabled in the result.
- *
- * If the active set is empty, falls back to the Custom defaults so the app
- * always has a reasonable baseline (e.g. fresh install before any toggle).
- */
-export function mergeProfileEffects(activeIds: string[]): {
-  filters: FilterMap;
-  searchAttributes: ActiveAttrs;
-} {
-  const profiles = activeIds
-    .map((id) => PRESET_PROFILES.find((p) => p.id === id))
-    .filter((p): p is Profile => !!p);
+export const CUSTOM_PROFILE_ID = "custom";
 
-  if (profiles.length === 0) {
-    const custom = PRESET_PROFILES.find((p) => p.id === "custom");
-    return {
-      filters: custom?.filters ?? DEFAULT_FILTERS,
-      searchAttributes: {},
-    };
-  }
-
-  const filters: FilterMap = focusedFilters({});
-  const searchAttributes: ActiveAttrs = {};
-  for (const p of profiles) {
-    for (const k of Object.keys(p.filters) as Severity[]) {
-      if (p.filters[k]) filters[k] = true;
-    }
-    for (const k of Object.keys(p.searchAttributes) as (keyof ActiveAttrs)[]) {
-      if (p.searchAttributes[k]) searchAttributes[k] = true;
-    }
-  }
-  return { filters, searchAttributes };
-}
+export const getProfile = (id: string): Profile =>
+  PRESET_PROFILES.find((p) => p.id === id) ?? PRESET_PROFILES[0];
 
 interface State {
-  /**
-   * IDs of currently active profiles. Multiple profiles can be combined,
-   * with the exception of "custom" which is exclusive: selecting Custom
-   * deselects all others, and selecting any preset deselects Custom.
-   */
-  activeProfileIds: string[];
-  /** Toggle a profile's active state, enforcing the Custom exclusivity rule. */
-  toggleProfile: (id: string) => void;
-  /** Replace the active set with a single profile. */
+  /** One profile is active at a time: choosing another one replaces it. */
+  activeProfileId: string;
   setActiveProfile: (id: string) => void;
-  /** Whether a profile is currently active. */
-  isActive: (id: string) => boolean;
 }
 
 export const useProfiles = create<State>()(
   persist(
-    (set, get) => ({
-      activeProfileIds: ["custom"],
-
-      isActive: (id) => get().activeProfileIds.includes(id),
-
-      toggleProfile: (id) =>
-        set((s) => {
-          const isOn = s.activeProfileIds.includes(id);
-
-          if (id === "custom") {
-            // Custom is exclusive: turning it on clears everything else;
-            // turning it off leaves the set empty (analyzer falls back to
-            // Custom defaults via mergeProfileEffects).
-            return { activeProfileIds: isOn ? [] : ["custom"] };
-          }
-
-          // Other preset: toggle, and remove Custom if present so Custom
-          // never coexists with focused presets.
-          const without = s.activeProfileIds.filter((x) => x !== id && x !== "custom");
-          return {
-            activeProfileIds: isOn ? without : [...without, id],
-          };
-        }),
-
-      setActiveProfile: (id) => set({ activeProfileIds: [id] }),
+    (set) => ({
+      activeProfileId: CUSTOM_PROFILE_ID,
+      setActiveProfile: (id) => set({ activeProfileId: id }),
     }),
     {
       name: "ks3-profiles",
-      version: 1,
+      version: 2,
       migrate: (persisted, version) => {
-        // v0 used a single `activeProfileId: string`. Migrate to array.
-        if (version === 0 && persisted && typeof persisted === "object") {
-          const old = persisted as { activeProfileId?: string };
-          return {
-            activeProfileIds: old.activeProfileId ? [old.activeProfileId] : ["custom"],
-          };
+        // v1 combined several profiles in an array. Keep the latest choice.
+        if (version === 1) {
+          const old = persisted as { activeProfileIds?: string[] };
+          return { activeProfileId: old.activeProfileIds?.at(-1) ?? CUSTOM_PROFILE_ID } as State;
         }
         return persisted as State;
       },
     }
   )
 );
+
+/**
+ * The categories the analysis looks at right now: the fixed ones of a preset
+ * profile, or the user's own choices in "Omat asetukset". Always derived, so
+ * that the result can't lag behind the selected profile.
+ */
+export function useActiveFilters(): FilterMap {
+  const activeProfileId = useProfiles((s) => s.activeProfileId);
+  const ownFilters = usePreferences((s) => s.filters);
+  return activeProfileId === CUSTOM_PROFILE_ID ? ownFilters : getProfile(activeProfileId).filters;
+}

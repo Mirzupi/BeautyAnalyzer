@@ -3,9 +3,9 @@ import { analyzeIngredients, lookupOwnAllergen, tokenizeInci } from "./analyzeIn
 import { FINNISH_NAMES } from "@/data/finnishNames";
 import { inventoryKey, loadInventory } from "@/data/inventory";
 import { profileVerdict } from "./profileVerdict";
-import { mergeProfileEffects } from "@/store/useProfiles";
+import { getProfile } from "@/store/useProfiles";
 
-const getFilters = (profile: string) => mergeProfileEffects([profile]).filters;
+const getFilters = (profile: string) => getProfile(profile).filters;
 
 const analyze = (text: string, profile = "custom", own: string[] = []) =>
   analyzeIngredients(text, getFilters(profile), own);

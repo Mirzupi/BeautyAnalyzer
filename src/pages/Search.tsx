@@ -1,13 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import GoogleSearchButton from "@/components/GoogleSearchButton";
-import { filterOBFResults, FilterResult } from "@/utils/filterOBFResults";
+import { filterOBFResults, ActiveAttrs } from "@/utils/filterOBFResults";
 import { Check, Loader2, Search as SearchIcon } from "lucide-react";
 import { parseSmartSearch } from "@/utils/parseSmartSearch";
 import { searchProducts, getByBarcode, OBFProduct } from "@/utils/obfApi";
 import Chips from "@/components/Chips";
 import AnalyzerView from "@/components/AnalyzerView";
-import { PRESET_PROFILES, useProfiles, mergeProfileEffects } from "@/store/useProfiles";
-import { usePreferences } from "@/store/usePreferences";
+import { CUSTOM_PROFILE_ID, PRESET_PROFILES, getProfile, useProfiles } from "@/store/useProfiles";
 import { toast } from "sonner";
 import { get as idbGet, set as idbSet } from "idb-keyval";
 
@@ -16,24 +15,24 @@ const HISTORY_KEY = "ks3-search-history";
 export default function Search() {
   const [q, setQ] = useState("");
   const [loading, setLoading] = useState(false);
-  const [results, setResults] = useState<OBFProduct[]>([]);
-  const [filterInfo, setFilterInfo] = useState<FilterResult | null>(null);
+  // Everything the last search returned, before the profile's rules.
+  const [found, setFound] = useState<{ products: OBFProduct[]; attributes: ActiveAttrs } | null>(null);
   const [bannerVisible, setBannerVisible] = useState(false);
   const [history, setHistory] = useState<string[]>([]);
   const [selected, setSelected] = useState<OBFProduct | null>(null);
   const [loadingDetails, setLoadingDetails] = useState(false);
-  const toggleProfile = useProfiles((s) => s.toggleProfile);
-  const activeProfileIds = useProfiles((s) => s.activeProfileIds);
-  const setFilters = usePreferences((s) => s.setFilters);
+  const activeProfileId = useProfiles((s) => s.activeProfileId);
+  const setActiveProfile = useProfiles((s) => s.setActiveProfile);
+  const { searchAttributes } = getProfile(activeProfileId);
 
   const parsed = useMemo(() => parseSmartSearch(q), [q]);
-  // Union of every active profile's search attributes and analyzer filters.
-  // Multiple profiles can be combined (e.g. Vegaani + Herkkä iho), so we
-  // OR-merge their rules.
-  const profileEffects = useMemo(
-    () => mergeProfileEffects(activeProfileIds),
-    [activeProfileIds]
+  // Filtered here rather than when searching, so that the list follows the
+  // profile. Keywords in the query win over the profile's own rules.
+  const filterInfo = useMemo(
+    () => found && filterOBFResults(found.products, { ...searchAttributes, ...found.attributes }),
+    [found, searchAttributes]
   );
+  const results = filterInfo?.products ?? [];
 
   useEffect(() => {
     idbGet<string[]>(HISTORY_KEY).then((h) => setHistory(h ?? []));
@@ -48,11 +47,10 @@ export default function Search() {
   }, [filterInfo]);
 
   // Show chips for filters that will be applied — both query keywords AND
-  // implicit filters from any active profile (e.g. Vegaani profile alone
-  // should show the "Vegaani" chip even without typing "vegaani"; combining
-  // Vegaani + Herkkä iho shows both Vegaani + Hajusteeton chips).
+  // the active profile's own (the Vegaani profile shows the "Vegaani" chip
+  // even without typing "vegaani").
   const effectiveAttrs = {
-    ...profileEffects.searchAttributes,
+    ...searchAttributes,
     ...parsed.attributes,
   };
   const detected: string[] = [];
@@ -72,35 +70,20 @@ export default function Search() {
       // Use the parsed/translated query so Finnish category words like
       // "hoitoaine" or "kasvovoide" are sent to OBF as "conditioner" / "face cream".
       const products = await searchProducts(parsed.searchQuery || q);
-      // Merge any active profile's rules with attributes parsed from the
-      // query text. Query keywords win on conflicts so users can override
-      // the profile inline (e.g. typing "vegaani" while on Akne profile).
-      const mergedAttrs = {
-        ...profileEffects.searchAttributes,
-        ...parsed.attributes,
-      };
-      const result = filterOBFResults(products, mergedAttrs);
-      setResults(result.products);
-      setFilterInfo(result);
+      setFound({ products, attributes: parsed.attributes });
 
       const newHistory = [q, ...history.filter((h) => h !== q)].slice(0, 10);
       setHistory(newHistory);
       await idbSet(HISTORY_KEY, newHistory);
 
-      // If the search query strongly suggests a profile and the user hasn't
-      // already enabled it, add it (combine — don't replace) and re-sync the
-      // analyzer's merged filters.
-      if (parsed.suggestedProfile) {
+      // Switch to the profile the query suggests, but never away from one the
+      // user has chosen.
+      if (parsed.suggestedProfile && activeProfileId === CUSTOM_PROFILE_ID) {
         const p = PRESET_PROFILES.find((x) => x.name === parsed.suggestedProfile);
-        if (p && !activeProfileIds.includes(p.id)) {
-          toggleProfile(p.id);
-          const next = useProfiles.getState().activeProfileIds;
-          setFilters(mergeProfileEffects(next).filters);
-        }
+        if (p) setActiveProfile(p.id);
       }
     } catch {
-      setResults([]);
-      setFilterInfo(null);
+      setFound(null);
       toast.error("Haku epäonnistui. Tarkista verkkoyhteys ja yritä uudelleen.");
     } finally {
       setLoading(false);

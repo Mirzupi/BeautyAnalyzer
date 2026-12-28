@@ -24,7 +24,10 @@ export default function Settings() {
   return (
     <div className="space-y-4">
       <div className="glass-card p-4 space-y-1">
-        <h3 className="font-semibold mb-2">Suodattimet</h3>
+        <h3 className="font-semibold">Suodattimet</h3>
+        <p className="text-xs text-muted-foreground pb-2">
+          Käytössä, kun profiilina on Omat asetukset. Muilla profiileilla on omat suodattimensa.
+        </p>
         {keys.map((k) => (
           <label key={k} className="flex items-center justify-between py-2.5 border-b last:border-b-0 border-border/60">
             <div className="flex items-center gap-3">

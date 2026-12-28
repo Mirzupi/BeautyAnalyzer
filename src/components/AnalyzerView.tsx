@@ -6,6 +6,7 @@ import SaveProductModal from "@/components/SaveProductModal";
 import { analyzeIngredients, AnalyzedIngredient, displayName } from "@/utils/analyzeIngredients";
 import { useInventory } from "@/hooks/useInventory";
 import { usePreferences } from "@/store/usePreferences";
+import { useActiveFilters } from "@/store/useProfiles";
 import { useFavorites, FavoriteItem } from "@/store/useFavorites";
 import { SEVERITY_META, BENEFIT_META } from "@/data/ingredients";
 import { Heart } from "lucide-react";
@@ -65,7 +66,7 @@ interface Props {
 export default function AnalyzerView({ initialText = "", productName, brand, image }: Props) {
   const [text, setText] = useState(initialText);
   const [selected, setSelected] = useState<AnalyzedIngredient | null>(null);
-  const filters = usePreferences((s) => s.filters);
+  const filters = useActiveFilters();
   const customAllergens = usePreferences((s) => s.customAllergens);
   const inventory = useInventory();
   const addFav = useFavorites((s) => s.add);

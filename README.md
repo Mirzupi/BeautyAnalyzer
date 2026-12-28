@@ -23,8 +23,8 @@ näkökulmasta ja selittää, miksi jokin aine nostettiin esiin.
 
 - Ainesosalista tekstinä, valokuvasta (tekstintunnistus), viivakoodilla tai
   tuotehaulla Open Beauty Facts -tietokannasta
-- Profiilit: herkkä iho, raskaus, vegaani ja akne. Profiileja voi yhdistää, ja
-  omat allergeenit voi lisätä listaan
+- Profiilit: herkkä iho, raskaus, vegaani, akne ja omat asetukset. Tulos
+  vaihtuu heti profiilin mukana, ja omista allergeeneista varoitetaan aina
 - Ainesosakortit: mitä aine tekee, mistä se tulee ja mitä vaihtoehtoja on
 - Suosikit omine arvosanoineen ja muistiinpanoineen
 

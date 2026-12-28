@@ -1,5 +1,6 @@
 import { INGREDIENT_DB, IngredientInfo, Severity, Benefit } from "@/data/ingredients";
 import { COSING_DB } from "@/data/cosing";
+import { FINNISH_NAMES } from "@/data/finnishNames";
 
 export interface AnalyzedIngredient {
   raw: string;
@@ -15,8 +16,8 @@ export interface AnalyzedIngredient {
    * Collagen" → Collagen. The UI keeps the original name as the heading.
    */
   partialMatched?: boolean;
-  /** True when the token is on the user's own allergen list. */
-  custom?: boolean;
+  /** The entry on the user's own allergen list that this token matches. */
+  custom?: string;
 }
 
 export interface AnalysisResult {
@@ -24,6 +25,8 @@ export interface AnalysisResult {
   /** How many of the ingredients were found in the database. */
   recognised: number;
   findings: AnalyzedIngredient[];
+  /** Ingredients on the user's own allergen list. */
+  ownAllergens: AnalyzedIngredient[];
   byCategory: Record<Severity, AnalyzedIngredient[]>;
   score: number;
   level: "good" | "ok" | "bad";
@@ -212,12 +215,68 @@ function findMatch(token: string): { info: IngredientInfo; kind: MatchKind } | u
   return best && { info: best.info, kind: "fuzzy" };
 }
 
+/** Finnish names, normalised, with the ingredient they stand for. */
+const FINNISH_INDEX: Map<string, IngredientInfo> = new Map(
+  Object.entries(FINNISH_NAMES).flatMap(([name, finnish]) => {
+    const info = NAME_INDEX.get(normalize(name));
+    return info ? finnish.map((f) => [normalize(f), info] as const) : [];
+  })
+);
+
+/** Below this similarity (0–1) a name is not worth suggesting. */
+const MIN_SUGGESTION_SIMILARITY = 0.55;
+
+export interface OwnAllergenLookup {
+  /** The ingredient the entry stands for, when that is certain enough. */
+  info?: IngredientInfo;
+  /** Names the user may have meant, when the entry was not recognised. */
+  suggestions: string[];
+}
+
+/**
+ * What an entry on the user's own allergen list means. The user can type an
+ * INCI name, an alias or a Finnish name, with a typo or two. Anything less
+ * certain only yields suggestions: the user has to know what is searched for.
+ */
+export function lookupOwnAllergen(entry: string): OwnAllergenLookup {
+  const n = normalize(entry);
+  if (!n) return { suggestions: [] };
+
+  const finnish = FINNISH_INDEX.get(n);
+  if (finnish) return { info: finnish, suggestions: [] };
+
+  const found = findMatch(entry);
+  if (found && found.kind !== "partial") return { info: found.info, suggestions: [] };
+
+  for (const [name, info] of FINNISH_INDEX) {
+    if (typoCount(n, name) !== undefined) return { info, suggestions: [] };
+  }
+
+  const similarity = new Map<string, number>();
+  if (found) similarity.set(found.info.name, 1);
+  for (const [name, info] of [...NAME_INDEX, ...FINNISH_INDEX]) {
+    const s = 1 - editDistance(n, name) / Math.max(n.length, name.length);
+    if (s >= MIN_SUGGESTION_SIMILARITY && s > (similarity.get(info.name) ?? 0)) {
+      similarity.set(info.name, s);
+    }
+  }
+  const suggestions = Array.from(similarity.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3)
+    .map(([name]) => name);
+  return { suggestions };
+}
+
 /**
  * Categories that rule a product out for the user instead of just lowering
  * its score. With one of these present the level can't be "good".
  */
 const EXCLUDING: Severity[] = ["pregnancy", "animal"];
 const MAX_SCORE_WHEN_EXCLUDED = 79;
+
+/** The user's own allergen always puts the product on the "bad" level. */
+const MAX_SCORE_WITH_OWN_ALLERGEN = 54;
+const OWN_ALLERGEN_WEIGHT = 8;
 
 export function analyzeIngredients(
   text: string,
@@ -226,27 +285,42 @@ export function analyzeIngredients(
 ): AnalysisResult {
   const tokens = tokenizeInci(text);
 
-  // Normalised custom allergen list for fast substring matching.
-  const normalizedCustom = customAllergens.map((a) => normalize(a)).filter(Boolean);
+  const own = customAllergens
+    .map((entry) => ({ entry, text: normalize(entry), info: lookupOwnAllergen(entry).info }))
+    .filter((o) => o.text);
 
   // Map each token through the three-level lookup.
-  // Custom allergens are checked first so user-defined overrides always win.
+  // The user's own allergens are found both by the text they typed and by the
+  // ingredient it stands for, so "niasiiniamidi" also finds "Niacinamide".
   // fuzzyMatched is propagated to the ingredient so the UI can flag corrections.
   const ingredients: AnalyzedIngredient[] = tokens.map((raw) => {
     const n = normalize(raw);
 
-    // 0. Custom allergen match — user-defined list takes priority.
-    if (normalizedCustom.length > 0 && normalizedCustom.some((ca) => containsPhrase(n, ca))) {
-      const customMatch: IngredientInfo = {
-        name: raw,
-        categories: ["allergen"],
-        weight: 8,
-        description: "Oma allergeeni — lisätty omissa asetuksissa.",
+    const result = findMatch(raw);
+
+    const hit = own.find(
+      (o) =>
+        (o.info && o.info === result?.info) ||
+        (EXACT_ONLY.has(o.text) ? n === o.text : containsPhrase(n, o.text))
+    );
+    if (hit) {
+      // Keep what is known about the ingredient: an own allergen can also be
+      // a pregnancy risk or of animal origin.
+      const known = result?.info;
+      const categories = (known?.categories ?? []).filter((c) => c !== "allergen" && c !== "note");
+      return {
+        raw,
+        custom: hit.entry,
+        match: {
+          ...known,
+          name: result && result.kind !== "partial" ? result.info.name : raw,
+          categories: ["allergen", ...categories],
+          weight: Math.max(OWN_ALLERGEN_WEIGHT, known?.weight ?? 0),
+          description: `Oma allergeenisi. ${known?.description ?? "Lisätty omissa asetuksissa."}`,
+        },
       };
-      return { raw, match: customMatch, custom: true };
     }
 
-    const result = findMatch(raw);
     if (!result) return { raw };
     return {
       raw,
@@ -263,6 +337,7 @@ export function analyzeIngredients(
     (i.custom || i.match.categories.some((c) => activeFilters[c]));
 
   const findings = ingredients.filter(isFinding);
+  const ownAllergens = ingredients.filter((i) => i.custom);
   const recognised = ingredients.filter((i) => i.match).length;
 
   const byCategory = {} as Record<Severity, AnalyzedIngredient[]>;
@@ -307,9 +382,14 @@ export function analyzeIngredients(
   const excluded = findings.some((i) =>
     i.match!.categories.some((c) => EXCLUDING.includes(c) && activeFilters[c])
   );
-  const maxScore = excluded ? MAX_SCORE_WHEN_EXCLUDED : 100;
+  const maxScore =
+    ownAllergens.length > 0
+      ? MAX_SCORE_WITH_OWN_ALLERGEN
+      : excluded
+      ? MAX_SCORE_WHEN_EXCLUDED
+      : 100;
   const score = Math.max(0, Math.min(maxScore, Math.round(100 - deduction * 3 + benefitBonus)));
   const level: AnalysisResult["level"] = score >= 80 ? "good" : score >= 55 ? "ok" : "bad";
 
-  return { ingredients, recognised, findings, byCategory, score, level, benefits };
+  return { ingredients, recognised, findings, ownAllergens, byCategory, score, level, benefits };
 }

@@ -86,7 +86,7 @@ function extractInciSection(raw: string): string {
   if (!raw) return raw;
 
   const headerRe =
-    /(ingredients?|ingrédients?|ainesosat|aines[öo]sat|innehåll|inneh[åa]ller|inhaltsstoffe|composition|inci|sostanze|ingredienti)\s*[:.\-]/i;
+    /(ingredients?|ingrédients?|ainesosat|aines[öo]sat|innehåll|inneh[åa]ller|inhaltsstoffe|composition|inci|sostanze|ingredienti)\s*[:.-]/i;
   const match = raw.match(headerRe);
   if (match && typeof match.index === "number") {
     return raw.slice(match.index + match[0].length).trim();

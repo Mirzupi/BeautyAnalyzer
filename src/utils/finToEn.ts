@@ -409,7 +409,6 @@ export const FIN_TO_EN_TERMS: Record<string, string> = {
   kapselit: "capsule",
   naamio: "mask",
   laastari: "patch",
-  kasvonaamio: "face mask",
   silmälaastari: "eye patch",
   silmänaamio: "eye mask",
   huultenaamio: "lip mask",

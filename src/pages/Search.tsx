@@ -8,6 +8,7 @@ import Chips from "@/components/Chips";
 import AnalyzerView from "@/components/AnalyzerView";
 import { PRESET_PROFILES, useProfiles, mergeProfileEffects } from "@/store/useProfiles";
 import { usePreferences } from "@/store/usePreferences";
+import { toast } from "sonner";
 import { get as idbGet, set as idbSet } from "idb-keyval";
 
 const HISTORY_KEY = "ks3-search-history";
@@ -97,6 +98,10 @@ export default function Search() {
           setFilters(mergeProfileEffects(next).filters);
         }
       }
+    } catch {
+      setResults([]);
+      setFilterInfo(null);
+      toast.error("Haku epäonnistui. Tarkista verkkoyhteys ja yritä uudelleen.");
     } finally {
       setLoading(false);
     }
@@ -119,6 +124,8 @@ export default function Search() {
         // is missing them, but prefer the full record's INCI text.
         setSelected({ ...p, ...full });
       }
+    } catch {
+      toast.error("Ainesosalistan haku epäonnistui");
     } finally {
       setLoadingDetails(false);
     }
@@ -155,7 +162,7 @@ export default function Search() {
         {history.length > 0 && !results.length && (
           <div className="space-y-2">
             <p className="text-xs text-muted-foreground">Viimeisimmät haut</p>
-            <Chips items={history} />
+            <Chips items={history} onSelect={setQ} />
           </div>
         )}
       </div>
@@ -210,6 +217,13 @@ export default function Search() {
         </>
       ) : (
         <div className="grid gap-2">
+          {filterInfo && !loading && results.length === 0 && (
+            <p className="glass-card p-6 text-center text-sm">
+              {filterInfo.total > 0
+                ? "Kaikki löydetyt tuotteet karsiutuivat valitun profiilin perusteella."
+                : "Tuotteita ei löytynyt. Kokeile toista hakusanaa."}
+            </p>
+          )}
           {results.map((p) => {
             const inci = p.ingredients_text?.trim();
             return (

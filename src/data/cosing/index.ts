@@ -4,6 +4,7 @@ import { PRESERVATIVES } from "./preservatives";
 import { FORMULATION_BASE } from "./formulationBase";
 import { ACTIVES } from "./actives";
 import { MISC } from "./miscellaneous";
+import { BASICS } from "./basics";
 
 /**
  * Combined CosIng-derived ingredient database.
@@ -26,6 +27,7 @@ export const COSING_DB: IngredientInfo[] = [
   ...FORMULATION_BASE,
   ...ACTIVES,
   ...MISC,
+  ...BASICS,
 ];
 
-export { EU_ALLERGENS, PRESERVATIVES, FORMULATION_BASE, ACTIVES, MISC };
+export { EU_ALLERGENS, PRESERVATIVES, FORMULATION_BASE, ACTIVES, MISC, BASICS };

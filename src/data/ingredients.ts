@@ -227,7 +227,7 @@ export const INGREDIENT_DB: IngredientInfo[] = [
     source: "Synteettinen tai biotekninen",
     commonIn: "Anti-age seerumit ja yövoiteet",
     details: "Voimakas A-vitamiinin muoto joka kiihdyttää ihon solujen uusiutumista, vähentää juonteita ja kirkastaa pigmentaatiota. Suun kautta otettuna A-vitamiinin yliannostus aiheuttaa sikiövaurioita, joten varovaisuusperiaate suosittaa välttämään myös ihonhoitotuotteissa raskauden ajan. Voi ärsyttää alussa — käytä iltaisin ja aurinkovoidetta päivisin.",
-    alternatives: ["Bakuchiol (raskausturvallinen)", "Niacinamide", "Vitamin C"],
+    alternatives: ["Bakuchiol (raskausajan turvallisuudesta ei ole riittävästi tutkimusta)", "Niacinamide", "Vitamin C"],
   },
   {
     name: "Retinyl Palmitate",
@@ -371,6 +371,7 @@ export const INGREDIENT_DB: IngredientInfo[] = [
   },
   {
     name: "Ethanol",
+    aliases: ["alcohol", "ethyl alcohol"],
     categories: ["alcohol"],
     weight: 4,
     description: "Alkoholi, kuivattava.",
@@ -408,7 +409,7 @@ export const INGREDIENT_DB: IngredientInfo[] = [
     description: "Haihtuva silikoni, ympäristöriski.",
     function: "Haihtuva pehmentäjä",
     source: "Synteettinen",
-    details: "Antaa hetkellisesti silkkimäisen tunteen mutta haihtuu nopeasti. EU on luokitellut sen biokertyväksi (PBT/vPvB) ja rajoittaa pitoisuuksia rinse-off-tuotteissa.",
+    details: "Antaa hetkellisesti silkkimäisen tunteen mutta haihtuu nopeasti. EU on luokitellut sen biokertyväksi (PBT/vPvB) ja rajoittaa pitoisuuden alle 0,1 prosenttiin: poishuuhdeltavissa tuotteissa jo nyt, iholle jätettävissä 6.6.2027 alkaen.",
   },
   {
     name: "Cyclomethicone",

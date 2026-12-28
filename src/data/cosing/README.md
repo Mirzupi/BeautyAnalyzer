@@ -12,6 +12,7 @@ EU:n CosIng-tietokantaan ja Cosmetics Regulation 1223/2009 -liitteisiin.
 | `formulationBase.ts` | Tensidit, emulgaattorit, rasva-alkoholit, kasviöljyt, silikonit, kosteuttajat, sakeuttajat |
 | `actives.ts`         | UV-suojat, vitamiinit (A/C/E), peptidit, AHA/BHA/PHA-hapot |
 | `miscellaneous.ts`   | Eläinperäiset, väriaineet (CI-numerot), hiusten kvartiisuolat, mineraaliöljy |
+| `basics.ts`          | Vesi, suolat, savet ja emulgaattorit ilman huolenaiheita |
 | `index.ts`           | Yhdistää kaikki ja vie nimellä `COSING_DB` |
 
 ## Käyttö
@@ -39,7 +40,7 @@ Kaikki ainesosat on poimittu seuraavista virallisista lähteistä:
   https://eur-lex.europa.eu/eli/reg/2009/1223/oj
 - **Commission Regulation (EU) 2023/1545** — Allergeenipakkausmerkintöjen
   laajennus (voimaan 2026, täysimittainen 2028)
-  https://eur-lex.europa.eu/eli/reg_impl/2023/1545/oj
+  https://eur-lex.europa.eu/eli/reg/2023/1545/oj
 
 ## Lisäys: täysi CosIng (~25 000 ainesosaa)
 

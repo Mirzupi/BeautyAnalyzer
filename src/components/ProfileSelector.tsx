@@ -30,7 +30,7 @@ export default function ProfileSelector() {
 
   return (
     <>
-      <div style={{ display: "grid", gridTemplateColumns: `repeat(${PRESET_PROFILES.length}, 1fr)`, gap: 8, padding: "4px 2px 4px 2px" }}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 10, padding: "4px 2px 4px 2px" }}>
         {PRESET_PROFILES.map((p) => {
           const active = activeProfileIds.includes(p.id);
           return (
@@ -39,7 +39,9 @@ export default function ProfileSelector() {
               onClick={() => onProfileClick(p.id)}
               aria-pressed={active}
               style={{
-                padding: "6px 14px",
+                flex: "1 1 auto",
+                padding: "8px 14px",
+                whiteSpace: "nowrap",
                 borderRadius: 100,
                 fontSize: 12.5,
                 fontWeight: 500,

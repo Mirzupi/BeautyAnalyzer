@@ -8,7 +8,7 @@ interface Props {
 }
 
 export default function IngredientCard({ item, onClick }: Props) {
-  const { match, raw, fuzzyMatched } = item;
+  const { match, raw, fuzzyMatched, partialMatched } = item;
   const severity = match?.categories[0];
   const meta = severity ? SEVERITY_META[severity] : null;
 
@@ -34,17 +34,24 @@ export default function IngredientCard({ item, onClick }: Props) {
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="font-medium text-sm truncate">
-            {match?.name ?? raw}
+            {match && !partialMatched ? match.name : raw}
             {fuzzyMatched && (
               <span
-                title={`OCR tunnisti: "${raw}"`}
+                title={`Listassa luki: "${raw}"`}
                 className="ml-1.5 text-[10px] font-normal text-muted-foreground/70 align-middle"
               >
                 ~korjattu
               </span>
             )}
           </p>
-          {match && <p className="text-xs text-muted-foreground line-clamp-1">{match.description}</p>}
+          {match ? (
+            <p className="text-xs text-muted-foreground line-clamp-1">
+              {partialMatched && `${match.name}: `}
+              {match.description}
+            </p>
+          ) : (
+            <p className="text-xs text-muted-foreground">Ei tietokannassa</p>
+          )}
         </div>
         {meta && <span className="text-base shrink-0">{meta.emoji}</span>}
       </div>

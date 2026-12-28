@@ -30,7 +30,7 @@ export default function Index() {
     <div style={{ background: "#fff", minHeight: "100vh" }}>
       <Header />
 
-      <main style={{ maxWidth: 720, margin: "0 auto", width: "100%", padding: "40px 32px 100px", display: "flex", flexDirection: "column", gap: 10 }}>
+      <main className="px-5 pt-6 pb-32 sm:px-8 sm:pt-10" style={{ maxWidth: 720, margin: "0 auto", width: "100%", display: "flex", flexDirection: "column", gap: 12 }}>
         <ProfileSelector />
 
         {view === "main" && (

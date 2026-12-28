@@ -1,78 +1,80 @@
-Kosmetiikkaseula v3 — INCI-analyysi, OCR, viivakoodiskanneri & Smart Search
+# Kosmetiikkaseula
 
-Käynnistys:
-1. navigoi 
-cd beauty-ingredient-scan
-2.komento 
-npm run dev
+Suomenkielinen verkkosovellus, joka lukee kosmetiikkatuotteen ainesosaluettelon
+(INCI-listan) ja kertoo selkokielellä, mitä tuotteessa on ja mihin kannattaa
+kiinnittää huomiota.
 
-1. Ominaisuudet
-INCI-analyysi
-•	Ainesosien tunnistus ja luokittelu
-•	Riskipisteytys
-•	Profiilikohtaiset varoitukset
-•	Selkeät värikoodit
-Smart Search v3
-•	Attribuuttien tunnistus (vegan, fragrance free, acne, pregnancy safe…)
-•	UI-sirut
-•	Profiiliehdotukset
-•	Fuzzy search (Fuse.js)
-•	Hakuhistoria (IndexedDB)
-•	OBF-suodatus profiilien mukaan
-OCR-kamera
-•	Capacitor Camera (natiivi)
-•	File upload fallback (web)
-•	Tesseract.js OCR
-•	Muokattava tekstialue
-•	Analysoi-painike
-Viivakoodiskanneri
-•	@capacitor-community/barcode-scanner
-•	Natiivi + web fallback
-•	OBF-haku
-•	OCR-fallback jos INCI puuttuu
-Profiilit
-•	Herkkä iho
-•	Vegaani
-•	Raskaus
-•	Akne
-•	Custom (omat säännöt)
+**Kokeile:** https://kosmetiikkaseula.vercel.app
 
-2. Asennus
-Aja seuraavat komennot projektin juuressa:
+<p>
+  <img src="docs/aloitus.png" width="270" alt="Aloitusnäkymä puhelimella: profiilit ja ainesosalistan syöttö">
+  <img src="docs/analyysi.png" width="270" alt="Analyysi raskausprofiililla: pisteet, varoitus retinolista ja huomioitavat ainesosat">
+  <img src="docs/ainesosa.png" width="270" alt="Retinolin tietokortti: kuvaus, käyttötarkoitus ja vaihtoehdot">
+</p>
+
+## Mihin tarpeeseen
+
+Ainesosaluettelot ovat pitkiä, ja niissä käytetään kemiallisia nimiä.
+Allergikon, raskaana olevan tai vegaanin on vaikea nähdä kaupassa, sopiiko
+tuote hänelle. Kosmetiikkaseula vastaa kysymykseen käyttäjän oman profiilin
+näkökulmasta ja selittää, miksi jokin aine nostettiin esiin.
+
+## Ominaisuudet
+
+- Ainesosalista tekstinä, valokuvasta (tekstintunnistus), viivakoodilla tai
+  tuotehaulla Open Beauty Facts -tietokannasta
+- Profiilit: herkkä iho, raskaus, vegaani ja akne. Profiileja voi yhdistää, ja
+  omat allergeenit voi lisätä listaan
+- Ainesosakortit: mitä aine tekee, mistä se tulee ja mitä vaihtoehtoja on
+- Suosikit omine arvosanoineen ja muistiinpanoineen
+
+Tiedot tallentuvat vain käyttäjän omaan selaimeen.
+
+## Näin analyysi toimii
+
+1. Lista jaetaan ainesosiksi. `1,2-Hexanediol` ja `Aqua/Water/Eau` pysyvät
+   yhtenä ainesosana.
+2. Jokainen nimi haetaan lähes 300 ainesosan tietokannasta kolmessa vaiheessa:
+   täsmällinen nimi, tunnettu nimi osana pidempää nimeä ja lopuksi yhden tai
+   kahden kirjaimen lukuvirhe.
+3. Pisteet lasketaan sadasta alaspäin. Vähennykseen vaikuttavat aineen
+   painoarvo ja paikka listalla, koska luettelo alkaa aineista, joita on eniten.
+4. Profiilin tulos perustuu aina itse ainesosiin eikä pisteisiin.
+
+### Ratkaisuja, joihin päädyttiin testaamalla
+
+| Havainto | Ratkaisu |
+|---|---|
+| Kamomillauute tunnistui voimakkaaksi allergeeniksi, koska lyhenne "MI" löytyi nimen sisältä | Lyhenteet hyväksytään vain täsmällisinä osumina |
+| Väljä sumea haku muutti kaoliinin lanoliiniksi | Lukuvirheitä sallitaan vain pitkissä sanoissa, ja epävarma aine näytetään tuntemattomana |
+| Retinolia sisältävä tuote sai raskausprofiililla 100 pistettä | Poissulkeva aine estää arvion "Hyvä" ja nimetään tuloksessa |
+
+Virheet on kirjattu testeiksi, joten ne eivät pääse palaamaan huomaamatta.
+
+## Rajoitukset
+
+- Sovellus on suuntaa antava apuväline eikä korvaa lääkärin, neuvolan tai
+  valmistajan ohjeita.
+- Ainesosaluettelo ei kerro pitoisuuksia, joten sovellus ei tiedä, ylittyykö
+  jokin raja-arvo.
+- Painoarvot ovat tekijän oma arvio eivätkä virallinen riskiluokitus.
+- Tekstintunnistus toimii selkeistä kuvista. Kaarevat ja kiiltävät pakkaukset
+  ovat sille vaikeita.
+
+## Tekniikka
+
+React, TypeScript, Vite, Tailwind CSS, Zustand, Tesseract.js, Capacitor ja
+Vitest. Tuotetiedot: [Open Beauty Facts](https://world.openbeautyfacts.org).
+Ainesosatietojen lähteinä EU:n CosIng-tietokanta ja kosmetiikka-asetus
+1223/2009, katso [tietokannan kuvaus](src/data/cosing/README.md).
+
+Sovellus on toteutettu tekoälyavusteisesti (Lovable, Claude Code ja Cursor).
+
+## Käynnistys
+
+```bash
 npm install
-npm run dev
-
-3. Natiivibuild (iOS & Android)
-1. Asenna riippuvuudet:
-npm install
-2. Lisää natiivialustat:
-npx cap add ios
-npx cap add android
-3. Synkronoi Capacitor:
-npx cap sync
-
-4. Avaa projektit:
-npx cap open ios
-npx cap open android
-1. Rakenna ja aja:
-•	iOS: Xcode → Run
-•	Android: Android Studio → Run
-2. Web build
-Rakenna web-versio seuraavasti:
-npm run build
-npx cap sync
-
-5. Teknologia stack
-•	React 18
-•	Vite
-•	TypeScript
-•	Tailwind CSS
-•	Zustand
-•	Capacitor 6
-•	IndexedDB
-•	Tesseract.js
-•	Fuse.js
-
-6. Lisenssi
-MIT (tai lisää oma lisenssi)
-
+npm run dev      # http://localhost:8080
+npm test         # testit
+npm run build    # tuotantoversio dist-kansioon
+```

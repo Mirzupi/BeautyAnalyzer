@@ -1,7 +1,7 @@
 export default function Header() {
   return (
     <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-xl" style={{ borderBottom: "1px solid rgba(196,151,62,0.2)" }}>
-      <div style={{ maxWidth: 720, margin: "0 auto", width: "100%", display: "flex", alignItems: "center", gap: 18, padding: "40px 32px 30px" }}>
+      <div className="flex items-center gap-[18px] px-5 py-4 sm:px-8 sm:pt-10 sm:pb-7" style={{ maxWidth: 720, margin: "0 auto", width: "100%" }}>
         {/* Logo */}
         <div className="relative flex-shrink-0">
           <div

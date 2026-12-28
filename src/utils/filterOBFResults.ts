@@ -130,7 +130,6 @@ export function filterOBFResults(
   };
 
   if (import.meta.env.DEV) {
-    // eslint-disable-next-line no-console
     console.groupCollapsed(
       `[OBF filter] ${result.kept}/${result.total} kept (${result.removed} removed)`
     );

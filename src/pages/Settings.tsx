@@ -22,6 +22,7 @@ export default function Settings() {
             <button
               role="switch"
               aria-checked={filters[k]}
+              aria-label={SEVERITY_META[k].label}
               onClick={() => setFilter(k, !filters[k])}
               className={`relative w-11 h-6 rounded-full transition-colors ${filters[k] ? "bg-primary" : "bg-muted"}`}
             >
@@ -65,7 +66,7 @@ export default function Settings() {
               </button>
             </span>
           ))}
-          {!customAllergens.length && <p className="text-xs text-muted-foreground">Ei omia allergeenejä</p>}
+          {!customAllergens.length && <p className="text-xs text-muted-foreground">Ei omia allergeeneja</p>}
         </div>
       </div>
     </div>

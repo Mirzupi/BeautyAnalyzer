@@ -144,6 +144,7 @@ export default function Favorites() {
               e.stopPropagation();
               remove(item.id);
             }}
+            aria-label={`Poista ${item.name}`}
             className="w-9 h-9 rounded-full hover:bg-destructive/10 flex items-center justify-center text-destructive flex-shrink-0"
           >
             <Trash2 className="w-4 h-4" />

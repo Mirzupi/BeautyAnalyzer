@@ -71,11 +71,15 @@ export default function AnalyzerView({ initialText = "", productName, brand, ima
 
   const result = useMemo(() => analyzeIngredients(text, filters, customAllergens), [text, filters, customAllergens]);
 
-  // Scroll results into view automatically whenever analysis produces results.
+  // Scroll to the results when a whole list appears at once (paste, OCR,
+  // product search), but not while the user is typing one name at a time.
+  const previousCount = useRef(0);
   useEffect(() => {
-    if (result.ingredients.length > 0 && resultsRef.current) {
-      resultsRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
+    const count = result.ingredients.length;
+    if (count - previousCount.current >= 3) {
+      resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     }
+    previousCount.current = count;
   }, [result.ingredients.length]);
 
   const [saveModalOpen, setSaveModalOpen] = useState(false);
@@ -125,6 +129,7 @@ export default function AnalyzerView({ initialText = "", productName, brand, ima
             value={text}
             onChange={(e) => setText(e.target.value)}
             rows={5}
+            aria-label="INCI-ainesosalista"
             placeholder={"Liitä tähän ainesosalista, esim:\nAqua, Glycerin, Parfum, Limonene..."}
             style={{
               width: "100%", minHeight: 120,
@@ -151,17 +156,17 @@ export default function AnalyzerView({ initialText = "", productName, brand, ima
           />
 
           {/* Status row: analyysin tila + napit */}
-          <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 14 }}>
+          <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 10, marginTop: 14 }}>
             {text.trim() ? (
               <span style={{
-                flex: 1, fontSize: 11, color: "#6B9E6B", fontFamily: "'DM Sans', sans-serif",
+                flex: "1 1 180px", fontSize: 12, color: "#3F6F3F", fontFamily: "'DM Sans', sans-serif",
                 display: "flex", alignItems: "center", gap: 5,
               }}>
-                ✓ Analyysi valmis — {result.ingredients.length} ainesosaa tunnistettu
+                ✓ {result.recognised}/{result.ingredients.length} ainesosaa tunnistettu
               </span>
             ) : (
               <span style={{
-                flex: 1, fontSize: 11, color: "#999", fontFamily: "'DM Sans', sans-serif",
+                flex: "1 1 180px", fontSize: 12, color: "#666", fontFamily: "'DM Sans', sans-serif",
               }}>
                 Liitä INCI-lista yllä → analyysi käynnistyy automaattisesti
               </span>
@@ -183,7 +188,7 @@ export default function AnalyzerView({ initialText = "", productName, brand, ima
       </div>
 
       {result.ingredients.length > 0 && (
-        <div ref={resultsRef}>
+        <div ref={resultsRef} className="space-y-4 scroll-mt-40">
           <SummaryCard result={result} />
 
           {result.findings.length > 0 && (
@@ -208,7 +213,7 @@ export default function AnalyzerView({ initialText = "", productName, brand, ima
         </div>
       )}
 
-      <Modal open={!!selected} onClose={() => setSelected(null)} title={selected?.match?.name ?? selected?.raw}>
+      <Modal open={!!selected} onClose={() => setSelected(null)} title={selected?.partialMatched ? selected.raw : selected?.match?.name ?? selected?.raw}>
         {selected?.match ? (
           <div className="space-y-4">
             {/* Lyhyt kuvaus + kategoriat — aina näkyvissä */}

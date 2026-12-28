@@ -24,7 +24,7 @@ export const MISC: IngredientInfo[] = [
   { name: "CI 77492", aliases: ["iron oxides yellow", "iron oxide yellow"], categories: ["note"], weight: 0, description: "Keltainen rautaoksidi." },
   { name: "CI 77499", aliases: ["iron oxides black", "iron oxide black"], categories: ["note"], weight: 0, description: "Musta rautaoksidi." },
   { name: "CI 77891", aliases: ["titanium dioxide ci"], categories: ["note"], weight: 0, description: "Titaanidioksidi-pigmentti." },
-  { name: "CI 77019", aliases: ["mica"], categories: ["note"], weight: 0, description: "Csillämmeräpigmentti, hohtava." },
+  { name: "CI 77019", aliases: ["mica"], categories: ["note"], weight: 0, description: "Kiilleperäinen pigmentti, hohtava." },
   { name: "CI 75470", aliases: ["carmine ci", "cochineal red"], categories: ["animal"], weight: 3, description: "Karmiini, hyönteisistä saatava punainen." },
 
   // --- Common comedogenic / other concerns not yet covered ---

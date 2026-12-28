@@ -3,6 +3,7 @@ import { BENEFIT_META } from "@/data/ingredients";
 import { useProfiles } from "@/store/useProfiles";
 import { profileVerdict } from "@/utils/profileVerdict";
 import { cn } from "@/lib/utils";
+import { AlertTriangle } from "lucide-react";
 
 /** Below this share of recognised ingredients the score is only indicative. */
 const MIN_COVERAGE = 0.7;
@@ -12,7 +13,7 @@ interface Props {
 }
 
 export default function SummaryCard({ result }: Props) {
-  const { score, level, findings, ingredients, recognised, benefits } = result;
+  const { score, level, findings, ownAllergens, ingredients, recognised, benefits } = result;
   const activeProfileIds = useProfiles((s) => s.activeProfileIds);
 
   const verdicts = activeProfileIds
@@ -29,8 +30,23 @@ export default function SummaryCard({ result }: Props) {
 
   const label = level === "good" ? "Hyvä" : level === "ok" ? "Kohtuullinen" : "Varottava";
 
+  const ownNames = Array.from(new Set(ownAllergens.map((i) => i.match?.name ?? i.raw)));
+
   return (
     <div className="space-y-3">
+      {ownNames.length > 0 && (
+        <div
+          role="alert"
+          className="flex items-start gap-3 rounded-2xl border-2 border-destructive bg-destructive/10 p-4"
+        >
+          <AlertTriangle className="w-6 h-6 shrink-0 text-destructive" aria-hidden />
+          <div className="min-w-0">
+            <p className="font-semibold">Sisältää oman allergeenisi</p>
+            <p className="text-sm break-words">{ownNames.join(", ")}</p>
+          </div>
+        </div>
+      )}
+
       <div className={cn("rounded-3xl p-6 shadow-soft bg-gradient-to-br", tone)}>
         <div className="flex items-center justify-between">
           <div>

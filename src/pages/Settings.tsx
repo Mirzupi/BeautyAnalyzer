@@ -1,11 +1,22 @@
 import { useState } from "react";
 import { usePreferences } from "@/store/usePreferences";
 import { SEVERITY_META, Severity } from "@/data/ingredients";
-import { Plus, X } from "lucide-react";
+import { lookupOwnAllergen, tokenizeInci } from "@/utils/analyzeIngredients";
+import { Check, Plus, X } from "lucide-react";
 
 export default function Settings() {
   const { filters, setFilter, customAllergens, addCustomAllergen, removeCustomAllergen } = usePreferences();
   const [input, setInput] = useState("");
+
+  const add = () => {
+    tokenizeInci(input).forEach(addCustomAllergen);
+    setInput("");
+  };
+
+  const replace = (entry: string, name: string) => {
+    removeCustomAllergen(entry);
+    addCustomAllergen(name);
+  };
 
   const keys = Object.keys(filters) as Severity[];
 
@@ -42,33 +53,87 @@ export default function Settings() {
           <input
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Lisää ainesosa…"
-            className="flex-1 p-2.5 rounded-xl bg-background border border-input text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+            onKeyDown={(e) => e.key === "Enter" && add()}
+            aria-label="Oma allergeeni"
+            placeholder="esim. Niacinamide tai niasiiniamidi"
+            className="flex-1 min-w-0 p-2.5 rounded-xl bg-background border border-input text-sm focus:outline-none focus:ring-2 focus:ring-ring"
           />
           <button
-            onClick={() => {
-              if (input.trim()) {
-                addCustomAllergen(input);
-                setInput("");
-              }
-            }}
+            onClick={add}
+            aria-label="Lisää allergeeni"
             className="px-4 rounded-xl bg-primary text-primary-foreground font-medium shadow-soft flex items-center"
           >
             <Plus className="w-4 h-4" />
           </button>
         </div>
-        <div className="flex flex-wrap gap-2">
-          {customAllergens.map((a) => (
-            <span key={a} className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-secondary text-xs font-medium">
-              {a}
-              <button onClick={() => removeCustomAllergen(a)} className="opacity-60 hover:opacity-100">
-                <X className="w-3 h-3" />
-              </button>
-            </span>
-          ))}
-          {!customAllergens.length && <p className="text-xs text-muted-foreground">Ei omia allergeeneja</p>}
-        </div>
+        {customAllergens.length > 0 ? (
+          <ul className="space-y-2">
+            {customAllergens.map((a) => (
+              <OwnAllergen
+                key={a}
+                entry={a}
+                onRemove={() => removeCustomAllergen(a)}
+                onReplace={(name) => replace(a, name)}
+              />
+            ))}
+          </ul>
+        ) : (
+          <p className="text-xs text-muted-foreground">Ei omia allergeeneja</p>
+        )}
       </div>
     </div>
+  );
+}
+
+interface OwnAllergenProps {
+  entry: string;
+  onRemove: () => void;
+  onReplace: (name: string) => void;
+}
+
+/** One entry of the list, with what the analyser understood it to mean. */
+function OwnAllergen({ entry, onRemove, onReplace }: OwnAllergenProps) {
+  const { info, suggestions } = lookupOwnAllergen(entry);
+  const sameName = info?.name.toLowerCase() === entry.toLowerCase();
+
+  return (
+    <li
+      className={`rounded-xl border px-3 py-2 ${
+        info ? "border-primary/30 bg-primary-light/40" : "border-warning/40 bg-warning/10"
+      }`}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-sm font-medium break-words min-w-0">{entry}</span>
+        <button onClick={onRemove} aria-label={`Poista ${entry}`} className="p-1 opacity-60 hover:opacity-100">
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+      {info ? (
+        <p className="flex items-center gap-1 text-xs text-muted-foreground">
+          <Check className="w-3 h-3 shrink-0" aria-hidden />
+          {sameName ? "Tunnistettu" : `Tunnistettu: ${info.name}`}
+        </p>
+      ) : (
+        <div className="space-y-2">
+          <p className="text-xs">
+            Ei tunnistettu. Hälytys tulee vain, jos tuotteen listassa lukee täsmälleen näin.
+          </p>
+          {suggestions.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span>Tarkoititko:</span>
+              {suggestions.map((name) => (
+                <button
+                  key={name}
+                  onClick={() => onReplace(name)}
+                  className="px-3 py-1 rounded-full border border-primary/40 bg-card font-medium"
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </li>
   );
 }

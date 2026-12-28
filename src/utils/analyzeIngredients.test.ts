@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { analyzeIngredients, tokenizeInci } from "./analyzeIngredients";
+import { analyzeIngredients, lookupOwnAllergen, tokenizeInci } from "./analyzeIngredients";
+import { FINNISH_NAMES } from "@/data/finnishNames";
 import { profileVerdict } from "./profileVerdict";
 import { mergeProfileEffects } from "@/store/useProfiles";
 
@@ -87,6 +88,45 @@ describe("scoring", () => {
 describe("hyphenated names", () => {
   it("does not read Phenoxy-Ethanol as ethanol", () => {
     expect(nameOf("PHENOXY-ETHANOL")).toBe("Phenoxyethanol");
+  });
+});
+
+describe("own allergens", () => {
+  const cream = "Aqua, Glycerin, Squalane, Panthenol, Niacinamide, Tocopherol, Allantoin";
+
+  it.each(["Niacinamide", "niacinamide", "nicotinamide", "Vitamin B3", "niasiiniamidi", "niasiinamidi", "Niacinamid"])(
+    "warns about Niacinamide when the list says %s",
+    (entry) => {
+      const r = analyze(cream, "custom", [entry]);
+      expect(r.ownAllergens.map((i) => i.match?.name)).toEqual(["Niacinamide"]);
+      expect(r.level).toBe("bad");
+    }
+  );
+
+  it("suggests the right name instead of guessing", () => {
+    const { info, suggestions } = lookupOwnAllergen("niacimidin");
+    expect(info).toBeUndefined();
+    expect(suggestions).toContain("Niacinamide");
+  });
+
+  it("finds an unknown ingredient by the text itself", () => {
+    const r = analyze("Aqua, Tuntematon Aine", "custom", ["tuntematon aine"]);
+    expect(r.ownAllergens).toHaveLength(1);
+  });
+
+  it("keeps the other risks of the ingredient", () => {
+    const r = analyze("Aqua, Retinol", "pregnancy", ["retinoli"]);
+    expect(profileVerdict("pregnancy", r)?.text).toContain("Retinol");
+  });
+
+  it("does not warn about fatty alcohols when the allergen is alcohol", () => {
+    expect(analyze("Aqua, Cetyl Alcohol", "custom", ["alcohol"]).ownAllergens).toEqual([]);
+  });
+
+  it("knows every ingredient that has a Finnish name", () => {
+    for (const [name, finnish] of Object.entries(FINNISH_NAMES)) {
+      for (const f of finnish) expect(lookupOwnAllergen(f).info?.name, f).toBe(name);
+    }
   });
 });
 

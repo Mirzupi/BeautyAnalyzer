@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { X, Star } from "lucide-react";
 import { ProductCategory, FavoriteItem } from "@/store/useFavorites";
-import { AnalysisResult } from "@/utils/analyzeIngredients";
+import { AnalysisResult, displayName } from "@/utils/analyzeIngredients";
 import { BENEFIT_META } from "@/data/ingredients";
 
 // Ryhmäotsikot select-elementtiä varten
@@ -114,7 +114,7 @@ export default function SaveProductModal({
       userNotes: userNotes.trim() || undefined,
       ingredientCount: result.ingredients.length,
       findingCount: result.findings.length,
-      flaggedIngredients: result.findings.map((f) => f.match?.name ?? f.raw).filter(Boolean),
+      flaggedIngredients: result.findings.map(displayName),
       detectedBenefits: result.benefits.map((b) => BENEFIT_META[b.benefit]?.label ?? b.benefit).filter(Boolean),
     };
     onSave(item);

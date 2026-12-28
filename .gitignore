@@ -23,3 +23,7 @@ dist-ssr
 *.sln
 *.sw?
 .vercel
+
+# Ladatut lähdeaineistot
+data-raw/
+__pycache__/

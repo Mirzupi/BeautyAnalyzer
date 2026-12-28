@@ -3,7 +3,8 @@ import SummaryCard from "@/components/SummaryCard";
 import IngredientCard from "@/components/IngredientCard";
 import Modal from "@/components/Modal";
 import SaveProductModal from "@/components/SaveProductModal";
-import { analyzeIngredients, AnalyzedIngredient } from "@/utils/analyzeIngredients";
+import { analyzeIngredients, AnalyzedIngredient, displayName } from "@/utils/analyzeIngredients";
+import { useInventory } from "@/hooks/useInventory";
 import { usePreferences } from "@/store/usePreferences";
 import { useFavorites, FavoriteItem } from "@/store/useFavorites";
 import { SEVERITY_META, BENEFIT_META } from "@/data/ingredients";
@@ -66,10 +67,11 @@ export default function AnalyzerView({ initialText = "", productName, brand, ima
   const [selected, setSelected] = useState<AnalyzedIngredient | null>(null);
   const filters = usePreferences((s) => s.filters);
   const customAllergens = usePreferences((s) => s.customAllergens);
+  const inventory = useInventory();
   const addFav = useFavorites((s) => s.add);
   const resultsRef = useRef<HTMLDivElement>(null);
 
-  const result = useMemo(() => analyzeIngredients(text, filters, customAllergens), [text, filters, customAllergens]);
+  const result = useMemo(() => analyzeIngredients(text, filters, customAllergens, inventory), [text, filters, customAllergens, inventory]);
 
   // Scroll to the results when a whole list appears at once (paste, OCR,
   // product search), but not while the user is typing one name at a time.
@@ -213,7 +215,7 @@ export default function AnalyzerView({ initialText = "", productName, brand, ima
         </div>
       )}
 
-      <Modal open={!!selected} onClose={() => setSelected(null)} title={selected?.partialMatched ? selected.raw : selected?.match?.name ?? selected?.raw}>
+      <Modal open={!!selected} onClose={() => setSelected(null)} title={selected ? displayName(selected) : undefined}>
         {selected?.match ? (
           <div className="space-y-4">
             {/* Lyhyt kuvaus + kategoriat — aina näkyvissä */}
@@ -286,11 +288,13 @@ export default function AnalyzerView({ initialText = "", productName, brand, ima
             )}
 
             <div className="text-xs text-muted-foreground pt-1 border-t border-border">
-              Painoarvo: {selected.match.weight}/10
+              {selected.match.unassessed
+                ? "Aine löytyy EU:n virallisesta ainesosaluettelosta, mutta sen riskejä ei ole arvioitu tässä sovelluksessa."
+                : `Painoarvo: ${selected.match.weight}/10`}
             </div>
           </div>
         ) : (
-          <p className="text-sm text-muted-foreground">Ei tunnistettu tietokannassa. Tämä ei välttämättä ole ongelma.</p>
+          <p className="text-sm text-muted-foreground">Ainetta ei löytynyt sovelluksen tietokannasta eikä EU:n luettelosta. Nimessä voi olla kirjoitusvirhe.</p>
         )}
       </Modal>
 

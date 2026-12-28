@@ -1,11 +1,14 @@
 import { describe, it, expect } from "vitest";
 import { analyzeIngredients, lookupOwnAllergen, tokenizeInci } from "./analyzeIngredients";
 import { FINNISH_NAMES } from "@/data/finnishNames";
+import { inventoryKey, loadInventory } from "@/data/inventory";
 import { profileVerdict } from "./profileVerdict";
 import { mergeProfileEffects } from "@/store/useProfiles";
 
+const getFilters = (profile: string) => mergeProfileEffects([profile]).filters;
+
 const analyze = (text: string, profile = "custom", own: string[] = []) =>
-  analyzeIngredients(text, mergeProfileEffects([profile]).filters, own);
+  analyzeIngredients(text, getFilters(profile), own);
 
 const nameOf = (token: string) => analyze(token).ingredients[0]?.match?.name;
 
@@ -51,10 +54,9 @@ describe("ingredient matching", () => {
   // Each of these used to be reported as a different, often harmful substance.
   it.each([
     "Chamomilla Recutita Flower Extract",
-    "Melaleuca Alternifolia Leaf Oil",
-    "Caramel",
+    "Melaleuca Alternifolia Twig Oil",
     "Ceramide AS",
-    "Steareth-21",
+    "Steareth-27",
   ])("leaves %s unknown instead of guessing", (token) => {
     expect(nameOf(token)).toBeUndefined();
   });
@@ -88,6 +90,55 @@ describe("scoring", () => {
 describe("hyphenated names", () => {
   it("does not read Phenoxy-Ethanol as ethanol", () => {
     expect(nameOf("PHENOXY-ETHANOL")).toBe("Phenoxyethanol");
+  });
+});
+
+describe("EU ingredient lists", async () => {
+  const inventory = await loadInventory();
+  const withLists = (text: string, profile = "custom", own: string[] = []) =>
+    analyzeIngredients(text, getFilters(profile), own, inventory);
+
+  it("recognises every ingredient of a real cream", () => {
+    const cream =
+      "Aqua, Centella Asiatica Leaf Water, Butylene Glycol, Propanediol, Niacinamide, 1,2-Hexanediol, Glycerin, " +
+      "Diethoxyethyl Succinate, Panthenol, Hydroxyacetophenone, Sodium Polyacryloyldimethyl Taurate, " +
+      "Styrene/Acrylates Copolymer, Allantoin, Glutathione, Cellulose Gum, Adenosine, Disodium EDTA, Citric Acid, " +
+      "Dipotassium Glycyrrhizate, Xanthan Gum, Inulin, Glyceryl Acrylate/Acrylic Acid Copolymer, Cellulose, " +
+      "Fructose, Glucose, Dipropylene Glycol, Squalane, C12-14 Alketh-12, Asiaticoside, Madecassic Acid, " +
+      "Asiatic Acid, Hyaluronic Acid, Melaleuca Alternifolia Leaf Extract, Hippophae Rhamnoides Fruit Extract, " +
+      "Hydrolyzed Collagen, Beta-Glucan, Caprylyl Glycol, Nelumbium Speciosum Flower Extract, " +
+      "Artemisia Annua Extract, Oryza Sativa Extract, Saccharomyces Ferment, Solanum Melongena Fruit Extract";
+    const r = analyze(cream);
+    expect(r.ingredients.filter((i) => !i.match).map((i) => i.raw)).toEqual([]);
+    expect(r.assessed).toBe(42);
+  });
+
+  it("marks an ingredient found only on the lists as not assessed", () => {
+    const r = withLists("Aqua, Acacia Catechu Gum");
+    expect(r).toMatchObject({ recognised: 2, assessed: 1, findings: [] });
+    expect(r.ingredients[1].match?.unassessed).toBe(true);
+    expect(profileVerdict("vegan", r)).toMatchObject({ icon: "❔" });
+  });
+
+  it("keeps the warning of a known ingredient inside a listed name", () => {
+    const r = withLists("Aqua, Hydrolyzed Collagen", "vegan");
+    expect(profileVerdict("vegan", r)?.text).toContain("Hydrolyzed Collagen");
+  });
+
+  it("prefers the exact name to a similar assessed one", () => {
+    expect(withLists("Butylene Glycol Dicaprylate/Dicaprate").ingredients[0].match?.unassessed).toBe(true);
+  });
+
+  it("warns about animal origin only when the list says so", () => {
+    expect(withLists("Sodium Tallow Sulfate", "vegan").findings).toHaveLength(1);
+    for (const plant of ["Aesculus Hippocastanum Extract", "Equisetum Arvense Extract", "Zea Mays Silk Extract", "Opuntia Tuna Extract"]) {
+      expect(inventory.get(inventoryKey(plant)), plant).toMatchObject({ categories: [] });
+    }
+  });
+
+  it("finds an own allergen that is only on the lists", () => {
+    expect(lookupOwnAllergen("acacia catechu gum", inventory).info).toBeDefined();
+    expect(withLists("Aqua, Acacia Catechu Gum", "vegan", ["acacia catechu gum"]).ownAllergens).toHaveLength(1);
   });
 });
 

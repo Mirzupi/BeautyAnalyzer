@@ -1,5 +1,5 @@
 import type { Severity } from "@/data/ingredients";
-import type { AnalysisResult } from "./analyzeIngredients";
+import { AnalysisResult, displayName } from "./analyzeIngredients";
 
 export interface Verdict {
   id: string;
@@ -48,15 +48,15 @@ export function profileVerdict(id: string, result: AnalysisResult): Verdict | un
 
   const names = result.ingredients
     .filter((i) => i.match?.categories.some((c) => rule.categories.includes(c)))
-    .map((i) => (i.partialMatched ? i.raw : i.match!.name));
+    .map(displayName);
 
   if (names.length > 0) {
     const unique = Array.from(new Set(names));
     return { id, icon: rule.found.icon, text: `${rule.found.text}: ${unique.join(", ")}` };
   }
 
-  const unknown = result.ingredients.length - result.recognised;
-  return unknown > 0
-    ? { id, icon: "❔", text: `${rule.clear} (${unknown} jäi tunnistamatta)` }
+  const open = result.ingredients.length - result.assessed;
+  return open > 0
+    ? { id, icon: "❔", text: `${rule.clear} (${open} ainetta arvioimatta)` }
     : { id, icon: "✅", text: rule.clear };
 }

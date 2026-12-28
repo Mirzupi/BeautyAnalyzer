@@ -1,248 +1,315 @@
-// INCI Analyzer - Analysis Engine
-// Tokenizes INCI text, matches ingredients, and scores products
-// All comments in English, labels in Finnish for user-facing strings
+import { INGREDIENT_DB, IngredientInfo, Severity, Benefit } from "@/data/ingredients";
+import { COSING_DB } from "@/data/cosing";
 
-import Fuse from "fuse.js";
-import {
-  INGREDIENT_DB,
-  NAME_INDEX,
-  type IngredientInfo,
-  type Severity,
-  type Benefit,
-} from "../data/ingredients";
-
-// ─── Types ──────────────────────────────────────────────────────────────────
-
-export interface FindMatchResult {
-  info: IngredientInfo;
-  fuzzy: boolean; // true if found via Tier 3 (fuzzy search)
+export interface AnalyzedIngredient {
+  raw: string;
+  match?: IngredientInfo;
+  /**
+   * True when the match was found via fuzzy search rather than an exact/
+   * substring hit. Signals that an OCR typo was silently corrected, so the
+   * UI can show a subtle indicator (e.g. "~Glycerin" instead of "Glycerm").
+   */
+  fuzzyMatched?: boolean;
+  /**
+   * True when only part of the token is a known name, e.g. "Hydrolyzed
+   * Collagen" → Collagen. The UI keeps the original name as the heading.
+   */
+  partialMatched?: boolean;
+  /** True when the token is on the user's own allergen list. */
+  custom?: boolean;
 }
 
 export interface AnalysisResult {
+  ingredients: AnalyzedIngredient[];
+  /** How many of the ingredients were found in the database. */
+  recognised: number;
+  findings: AnalyzedIngredient[];
+  byCategory: Record<Severity, AnalyzedIngredient[]>;
   score: number;
   level: "good" | "ok" | "bad";
-  total: number;
-  found: number;
-  unknown: number;
-  items: {
-    token: string;
-    match?: {
-      info: IngredientInfo;
-      fuzzy: boolean;
-    };
-    position: number;
-  }[];
-  flaggedCount: number;
-  benefitCount: number;
-  benefits: Array<{ benefit: Benefit; count: number }>;
+  /**
+   * Aggregated positive benefits across all matched ingredients, ordered by
+   * how many ingredients contribute (descending). Useful for surfacing
+   * features like "this product contains UV protection" in the summary.
+   */
+  benefits: Array<{ benefit: Benefit; sources: AnalyzedIngredient[] }>;
 }
 
-// ─── MERGED_DB: Flat list of all ingredient names + aliases for Tier 2 ─────
+export function tokenizeInci(text: string): string[] {
+  return (
+    text
+      // Windows and old Mac line endings
+      .replace(/\r\n?/g, "\n")
+      // Product names and marketing text often precede the list itself. The
+      // lookahead keeps the text when no list follows the label.
+      .replace(/^[\s\S]*?\b(ingr[eé]dients?|ainesosat|inci)\s*:(?=[^,]*,)/i, "")
+      // Parenthetical sub-entries such as "(AQUA)" or "(CI 77499)". Removed
+      // before splitting so that commas inside them don't fragment names.
+      .replace(/\([^)]*\)/g, " ")
+      // "[+/- CI 77491, CI 77492]" lists optional colourants
+      .replace(/\[/g, ",")
+      .replace(/\+\s*\/\s*-|[\]±*]/g, " ")
+      // A comma or period between two digits belongs to the name
+      // ("1,2-Hexanediol"). A slash is kept too: "Aqua/Water/Eau" is one
+      // ingredient in three languages and is resolved in findMatch.
+      .split(/[;\n•·]|,(?!\d)|(?<!\d),|\.(?!\d)/)
+      .map((s) => s.replace(/\s+/g, " ").trim())
+      .filter((s) => s.length > 1 && s.length < 120)
+  );
+}
 
-const MERGED_DB: Array<{ name: string; info: IngredientInfo }> = (() => {
-  const items: Array<{ name: string; info: IngredientInfo }> = [];
-  for (const ing of INGREDIENT_DB) {
-    items.push({ name: ing.name.toLowerCase(), info: ing });
-    if (ing.aliases) {
-      for (const alias of ing.aliases) {
-        items.push({ name: alias.toLowerCase(), info: ing });
-      }
-    }
+/** Lower-case words separated by single spaces, without punctuation. */
+function normalize(s: string) {
+  return s
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+/** Does `text` contain `phrase` as whole words? Both must be normalised. */
+function containsPhrase(text: string, phrase: string) {
+  return ` ${text} `.includes(` ${phrase} `);
+}
+
+/**
+ * Build the combined lookup database once at module load.
+ *
+ * Order of preference:
+ *   1. Curated `INGREDIENT_DB` (rich Finnish descriptions)
+ *   2. CosIng-derived `COSING_DB` (broad coverage)
+ *
+ * Duplicates are deduplicated by normalised name; whichever appears first
+ * wins. Since curated entries are spread first, they always win.
+ */
+const MERGED_DB: IngredientInfo[] = (() => {
+  const seen = new Set<string>();
+  const out: IngredientInfo[] = [];
+  for (const entry of [...INGREDIENT_DB, ...COSING_DB]) {
+    const key = normalize(entry.name);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(entry);
   }
-  return items;
+  return out;
 })();
 
-// ─── FUSE_ANALYSIS: Fuse.js instance with settings for Tier 3 fuzzy search ──
-
-const FUSE_ANALYSIS = new Fuse(
-  MERGED_DB.map((item) => ({ term: item.name, info: item.info })),
-  {
-    keys: ["term"],
-    includeScore: true,
-    threshold: 0.4,
-    minMatchCharLength: 4,
-    ignoreLocation: true,
-    distance: 200,
+/**
+ * Index for fast O(1) exact-name and alias lookups. Falls back to
+ * substring scanning only when no exact match is found, which is the
+ * case for a small minority of tokens.
+ */
+const NAME_INDEX: Map<string, IngredientInfo> = (() => {
+  const map = new Map<string, IngredientInfo>();
+  for (const ing of MERGED_DB) {
+    const k = normalize(ing.name);
+    if (k && !map.has(k)) map.set(k, ing);
+    if (ing.aliases) {
+      for (const a of ing.aliases) {
+        const ak = normalize(a);
+        if (ak && !map.has(ak)) map.set(ak, ing);
+      }
+    }
   }
+  return map;
+})();
+
+/** Names without spaces, for lists that write "Phenoxy-Ethanol" and the like. */
+const COMPACT_INDEX: Map<string, IngredientInfo> = new Map(
+  Array.from(NAME_INDEX.entries())
+    .reverse()
+    .map(([name, info]) => [name.replace(/ /g, ""), info])
 );
 
-// ─── Helper: Normalize ingredient name for lookup ──────────────────────────
-
-function normalizeName(name: string): string {
-  return name.trim().toLowerCase();
-}
-
-// ─── 1. tokenizeInci ────────────────────────────────────────────────────────
-
 /**
- * Splits an INCI string into individual ingredient tokens.
- * - Removes line breaks (CRLF, CR -> LF)
- * - Strips parenthetical annotations like (AQUA)
- * - Splits on commas, semicolons, periods, newlines, bullet points, and slashes
- * - Trims and filters out empty / too-short / too-long tokens
+ * Names shorter than this are only matched exactly. Abbreviations such as
+ * "MI", "TEA" or "SAP" would otherwise show up inside unrelated names.
  */
-export function tokenizeInci(text: string): string[] {
-  const normalised = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
-  const stripped = normalised.replace(/\(.*?\)/g, ""); // remove (AQUA) etc.
-  const PRIMARY = /[,;.\n•·/]/;
-  return stripped
-    .split(PRIMARY)
-    .map((s) => s.trim())
-    .filter((s) => s.length > 1 && s.length < 120);
-}
+const MIN_PARTIAL_LENGTH = 6;
 
-// ─── 2. findMatch ────────────────────────────────────────────────────────────
+/** Known names that mean something else as part of a longer name. */
+const EXACT_ONLY = new Set(["alcohol", "betaine"]);
 
-/**
- * Three-tier ingredient matching:
- *   Tier 1: O(1) exact lookup via NAME_INDEX (normalized name + aliases)
- *   Tier 2: Substring check — does a known ingredient name appear in the token?
- *   Tier 3: Fuse.js fuzzy search (threshold 0.4, minMatchCharLength 4)
- *
- * @param token - A single ingredient token from tokenizeInci
- * @param _activeFilters - Set of Severity categories to consider (reserved for future use in filtering)
- * @returns FindMatchResult if found, undefined otherwise
- */
-export function findMatch(
-  token: string,
-  _activeFilters?: Set<Severity>
-): FindMatchResult | undefined {
-  const normalized = normalizeName(token);
+/** Longest names first, so that the most specific one wins. */
+const PARTIAL_NAMES = Array.from(NAME_INDEX.entries())
+  .filter(([name]) => name.length >= MIN_PARTIAL_LENGTH && !EXACT_ONLY.has(name))
+  .sort((a, b) => b[0].length - a[0].length);
 
-  // ── Tier 1: O(1) exact lookup from NAME_INDEX ──
-  const exact = NAME_INDEX.get(normalized);
-  if (exact) {
-    return { info: exact, fuzzy: false };
-  }
-
-  // ── Tier 2: Substring match from MERGED_DB ──
-  // Check if any known ingredient name is contained within the token
-  for (const entry of MERGED_DB) {
-    if (normalized.includes(entry.name) || entry.name.includes(normalized)) {
-      // Prefer the longer, more specific match
-      if (normalized.includes(entry.name) && entry.name.length > 3) {
-        return { info: entry.info, fuzzy: false };
-      }
+/** Levenshtein distance between two short words. */
+function editDistance(a: string, b: string): number {
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    for (let j = 1; j <= b.length; j++) {
+      row[j] = Math.min(
+        prev[j] + 1,
+        row[j - 1] + 1,
+        prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)
+      );
     }
+    prev = row;
   }
-
-  // ── Tier 3: Fuse.js fuzzy search ──
-  const results = FUSE_ANALYSIS.search(normalized);
-  if (results.length > 0 && results[0].score !== undefined && results[0].score! < 0.4) {
-    return { info: results[0].item.info, fuzzy: true };
-  }
-
-  return undefined;
+  return prev[b.length];
 }
 
-// ─── 3. analyzeIngredients ─────────────────────────────────────────────────
+/**
+ * Number of typos between two names, or undefined when they are too far apart
+ * to be the same ingredient. Words are compared pairwise: short words and
+ * words with digits must be identical, because "Ceramide NP" and "Ceramide
+ * AP" or "Steareth-2" and "Steareth-20" are different substances.
+ */
+function typoCount(token: string, name: string): number | undefined {
+  const a = token.split(" ");
+  const b = name.split(" ");
+  if (a.length !== b.length) return;
+
+  let total = 0;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] === b[i]) continue;
+    const length = Math.max(a[i].length, b[i].length);
+    if (length < 6 || /\d/.test(a[i] + b[i])) return;
+    const distance = editDistance(a[i], b[i]);
+    if (distance > (length >= 8 ? 2 : 1)) return;
+    total += distance;
+  }
+  return total <= 2 ? total : undefined;
+}
+
+type MatchKind = "exact" | "partial" | "fuzzy";
 
 /**
- * Full analysis of an INCI ingredient list.
+ * Ingredient lookup, from the most to the least certain:
+ *   1. exact name or alias, also for each part of "Aqua/Water/Eau" and
+ *      regardless of hyphens and spaces ("Phenoxy-Ethanol")
+ *   2. a known name as whole words inside the token
+ *   3. a known name with one or two typos (OCR mistakes)
  *
- * Scoring:
- *   - Deduction: weighted by ingredient position (earlier = higher penalty)
- *     and ingredient weight (0-10 risk score)
- *   - Bonus: +3 per unique benefit category (max +15)
- *   - Final score: 0-100 scale
- *
- * @param inciText - Raw INCI ingredient list text
- * @param activeFilters - Set of Severity categories to flag (default: all except "note")
- * @returns AnalysisResult with score, level, and detailed item breakdown
+ * A wrong match is worse than no match, so anything less certain is left
+ * unknown and shown as such.
  */
+function findMatch(token: string): { info: IngredientInfo; kind: MatchKind } | undefined {
+  const n = normalize(token);
+  if (!n) return;
+
+  for (const candidate of [n, ...token.split("/").map(normalize)]) {
+    const info = NAME_INDEX.get(candidate);
+    if (info) return { info, kind: "exact" };
+  }
+
+  const compact = n.replace(/ /g, "");
+  const joined = compact.length >= MIN_PARTIAL_LENGTH ? COMPACT_INDEX.get(compact) : undefined;
+  if (joined) return { info: joined, kind: "exact" };
+
+  const partial = PARTIAL_NAMES.find(([name]) => containsPhrase(n, name));
+  if (partial) return { info: partial[1], kind: "partial" };
+
+  let best: { info: IngredientInfo; typos: number } | undefined;
+  for (const [name, info] of NAME_INDEX) {
+    const typos = typoCount(n, name);
+    if (typos !== undefined && (!best || typos < best.typos)) best = { info, typos };
+  }
+  return best && { info: best.info, kind: "fuzzy" };
+}
+
+/**
+ * Categories that rule a product out for the user instead of just lowering
+ * its score. With one of these present the level can't be "good".
+ */
+const EXCLUDING: Severity[] = ["pregnancy", "animal"];
+const MAX_SCORE_WHEN_EXCLUDED = 79;
+
 export function analyzeIngredients(
-  inciText: string,
-  activeFilters?: Set<Severity>
+  text: string,
+  activeFilters: Record<Severity, boolean>,
+  customAllergens: string[] = []
 ): AnalysisResult {
-  // Default filter: all severity categories except "note"
-  const filters =
-    activeFilters ??
-    new Set<Severity>([
-      "harmful",
-      "allergen",
-      "fragrance",
-      "alcohol",
-      "silicone",
-      "comedogenic",
-      "animal",
-      "pregnancy",
-    ]);
+  const tokens = tokenizeInci(text);
 
-  // Tokenize
-  const tokens = tokenizeInci(inciText);
-  const total = tokens.length;
+  // Normalised custom allergen list for fast substring matching.
+  const normalizedCustom = customAllergens.map((a) => normalize(a)).filter(Boolean);
 
-  // Match each token
-  const items: AnalysisResult["items"] = [];
-  for (let i = 0; i < tokens.length; i++) {
-    const token = tokens[i];
-    const match = findMatch(token, filters);
-    items.push({
-      token,
-      match: match
-        ? { info: match.info, fuzzy: match.fuzzy }
-        : undefined,
-      position: i + 1,
-    });
-  }
+  // Map each token through the three-level lookup.
+  // Custom allergens are checked first so user-defined overrides always win.
+  // fuzzyMatched is propagated to the ingredient so the UI can flag corrections.
+  const ingredients: AnalyzedIngredient[] = tokens.map((raw) => {
+    const n = normalize(raw);
 
-  // Count found vs unknown
-  const found = items.filter((item) => item.match).length;
-  const unknown = total - found;
+    // 0. Custom allergen match — user-defined list takes priority.
+    if (normalizedCustom.length > 0 && normalizedCustom.some((ca) => containsPhrase(n, ca))) {
+      const customMatch: IngredientInfo = {
+        name: raw,
+        categories: ["allergen"],
+        weight: 8,
+        description: "Oma allergeeni — lisätty omissa asetuksissa.",
+      };
+      return { raw, match: customMatch, custom: true };
+    }
 
-  // Count flagged items (whose categories intersect with activeFilters)
-  const flaggedCount = items.filter((item) => {
-    if (!item.match) return false;
-    return item.match.info.categories.some((cat) => filters.has(cat));
-  }).length;
+    const result = findMatch(raw);
+    if (!result) return { raw };
+    return {
+      raw,
+      match: result.info,
+      fuzzyMatched: result.kind === "fuzzy",
+      partialMatched: result.kind === "partial",
+    };
+  });
 
-  // Collect benefits
-  const benefitMap = new Map<Benefit, number>();
-  for (const item of items) {
-    if (item.match?.info.benefits) {
-      for (const benefit of item.match.info.benefits) {
-        benefitMap.set(benefit, (benefitMap.get(benefit) || 0) + 1);
-      }
+  // The user's own allergens count whatever profile is active.
+  const isFinding = (i: AnalyzedIngredient) =>
+    !!i.match &&
+    i.match.weight > 0 &&
+    (i.custom || i.match.categories.some((c) => activeFilters[c]));
+
+  const findings = ingredients.filter(isFinding);
+  const recognised = ingredients.filter((i) => i.match).length;
+
+  const byCategory = {} as Record<Severity, AnalyzedIngredient[]>;
+  (Object.keys(activeFilters) as Severity[]).forEach((k) => (byCategory[k] = []));
+  for (const item of ingredients) {
+    if (!item.match) continue;
+    for (const c of item.match.categories) {
+      if (activeFilters[c]) byCategory[c].push(item);
     }
   }
 
-  const benefitCount = benefitMap.size;
-  const benefits: AnalysisResult["benefits"] = Array.from(
-    benefitMap.entries()
-  ).map(([benefit, count]) => ({ benefit, count }));
+  // Aggregate positive benefits — each tracked benefit collects every
+  // ingredient that provides it, so the UI can show e.g. "☀️ UV-suoja
+  // (Zinc Oxide, Avobenzone)".
+  const benefitMap = new Map<Benefit, AnalyzedIngredient[]>();
+  for (const item of ingredients) {
+    if (!item.match?.benefits) continue;
+    for (const b of item.match.benefits) {
+      const list = benefitMap.get(b) ?? [];
+      list.push(item);
+      benefitMap.set(b, list);
+    }
+  }
+  const benefits = Array.from(benefitMap.entries())
+    .map(([benefit, sources]) => ({ benefit, sources }))
+    .sort((a, b) => b.sources.length - a.sources.length);
 
-  // ── Scoring ──
-
-  // Deduction: weighted by position (earlier = higher weight) and ingredient weight
-  const deduction = items.reduce((sum, item, idx) => {
-    if (!item.match || item.match.info.weight === 0) return sum;
-    const positionFactor =
-      0.5 + 0.5 * (1 - idx / Math.max(total - 1, 1));
-    return sum + item.match.info.weight * positionFactor;
+  // Position-weighted deduction: ingredients listed first in an INCI list
+  // appear in the highest concentration, so they contribute more to the score.
+  // positionFactor scales from 1.0 (index 0) down to 0.5 (last ingredient).
+  const total = ingredients.length;
+  const deduction = ingredients.reduce((sum, item, idx) => {
+    if (!isFinding(item)) return sum;
+    const positionFactor = 0.5 + 0.5 * (1 - idx / Math.max(total - 1, 1));
+    return sum + item.match.weight * positionFactor;
   }, 0);
 
-  // Benefit bonus: +3 per unique benefit category, max +15
+  // Benefit bonus: reward products that deliver real value (max +15 points).
+  // Each distinct benefit type contributes +3 points.
   const benefitBonus = Math.min(15, benefitMap.size * 3);
 
-  // Final score: 0-100
-  const score = Math.max(
-    0,
-    Math.min(100, Math.round(100 - deduction * 3 + benefitBonus))
+  const excluded = findings.some((i) =>
+    i.match!.categories.some((c) => EXCLUDING.includes(c) && activeFilters[c])
   );
+  const maxScore = excluded ? MAX_SCORE_WHEN_EXCLUDED : 100;
+  const score = Math.max(0, Math.min(maxScore, Math.round(100 - deduction * 3 + benefitBonus)));
+  const level: AnalysisResult["level"] = score >= 80 ? "good" : score >= 55 ? "ok" : "bad";
 
-  // Level determination
-  const level: "good" | "ok" | "bad" =
-    score >= 80 ? "good" : score >= 55 ? "ok" : "bad";
-
-  return {
-    score,
-    level,
-    total,
-    found,
-    unknown,
-    items,
-    flaggedCount,
-    benefitCount,
-    benefits,
-  };
+  return { ingredients, recognised, findings, byCategory, score, level, benefits };
 }

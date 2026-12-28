@@ -1,129 +1,153 @@
-// INCI Analyzer - Favorites View
-// List of saved products from useFavorites store
-// All UI in Finnish
+import { useEffect, useState } from "react";
+import { useFavorites, FavoriteItem } from "@/store/useFavorites";
+import { Trash2, Heart, ChevronLeft, Star } from "lucide-react";
+import AnalyzerView from "@/components/AnalyzerView";
 
-import { useState } from "react";
-import { useFavorites } from "../stores/useFavorites";
-import SummaryCard from "../components/SummaryCard";
-import IngredientCard from "../components/IngredientCard";
-import { Heart, Trash2, ArrowLeft } from "lucide-react";
-import type { SavedProduct } from "../stores/useFavorites";
+function StarRating({ rating }: { rating: number }) {
+  return (
+    <span style={{ display: "inline-flex", gap: 1 }}>
+      {[1, 2, 3, 4, 5].map((s) => (
+        <Star
+          key={s}
+          size={12}
+          fill={s <= rating ? "#C8A040" : "none"}
+          stroke={s <= rating ? "#C8A040" : "#ccc"}
+          strokeWidth={1.5}
+        />
+      ))}
+    </span>
+  );
+}
 
 export default function Favorites() {
-  const { products, removeProduct } = useFavorites();
-  const [selected, setSelected] = useState<SavedProduct | null>(null);
+  const { items, load, remove, loaded } = useFavorites();
+  const [openItem, setOpenItem] = useState<FavoriteItem | null>(null);
 
-  if (selected) {
+  useEffect(() => {
+    if (!loaded) load();
+  }, [loaded, load]);
+
+  if (openItem) {
     return (
       <div className="space-y-4">
         <button
-          onClick={() => setSelected(null)}
-          className="flex items-center gap-1.5 text-sm font-medium text-emerald-600 hover:text-emerald-700 transition-colors"
+          onClick={() => setOpenItem(null)}
+          className="inline-flex items-center gap-1 text-sm text-primary-dark font-medium"
         >
-          <ArrowLeft className="h-4 w-4" />
-          <span>Takaisin suosikkeihin</span>
+          <ChevronLeft className="w-4 h-4" /> Takaisin suosikkeihin
         </button>
 
-        <div className="rounded-xl bg-white px-4 py-3 shadow-sm border border-gray-100">
-          <h2 className="text-lg font-bold text-gray-900">{selected.name}</h2>
-          {selected.brand && (
-            <p className="text-sm text-gray-500">{selected.brand}</p>
-          )}
-          {selected.category && (
-            <span className="mt-1 inline-block rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-600">
-              {selected.category}
-            </span>
+        {/* Tuotekortti yhteenvetona */}
+        <div className="glass-card p-4 space-y-2">
+          <div className="flex gap-3 items-center">
+            {openItem.image ? (
+              <img src={openItem.image} alt="" className="w-14 h-14 rounded-xl object-cover" />
+            ) : (
+              <div className="w-14 h-14 rounded-xl mint-gradient flex items-center justify-center text-primary-foreground font-bold text-lg">
+                {openItem.score}
+              </div>
+            )}
+            <div className="flex-1 min-w-0">
+              <p className="font-semibold text-sm truncate">{openItem.name}</p>
+              {openItem.brand && <p className="text-xs text-muted-foreground">{openItem.brand}</p>}
+              <div className="flex flex-wrap gap-2 mt-1">
+                {openItem.category && (
+                  <span className="text-xs px-2 py-0.5 rounded-full bg-secondary">{openItem.category}</span>
+                )}
+                {openItem.size && (
+                  <span className="text-xs px-2 py-0.5 rounded-full bg-secondary">{openItem.size}</span>
+                )}
+                {openItem.userRating && <StarRating rating={openItem.userRating} />}
+              </div>
+            </div>
+          </div>
+
+          {openItem.userNotes && (
+            <p className="text-xs text-muted-foreground italic border-t border-border/60 pt-2">
+              {openItem.userNotes}
+            </p>
           )}
         </div>
 
-        <SummaryCard result={selected.analysis} />
-
-        <div className="space-y-2">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500 px-1">
-            Ainesosat ({selected.analysis.found}/{selected.analysis.total} tunnistettu)
-          </h3>
-          {selected.analysis.items.map((item, idx) => (
-            <IngredientCard
-              key={`${item.token}-${idx}`}
-              token={item.token}
-              match={item.match}
-              position={item.position}
-            />
-          ))}
-        </div>
+        <AnalyzerView
+          key={openItem.id}
+          initialText={openItem.inci}
+          productName={openItem.name}
+          brand={openItem.brand}
+          image={openItem.image}
+        />
       </div>
     );
   }
 
-  if (products.length === 0) {
+  if (!items.length) {
     return (
-      <div className="flex flex-col items-center gap-3 py-16 text-center">
-        <Heart className="h-10 w-10 text-rose-300" />
-        <h2 className="text-lg font-semibold text-gray-700">
-          Ei tallennettuja tuotteita
-        </h2>
-        <p className="text-sm text-gray-400 max-w-xs">
-          Analysoi INCI-lista Analyysi-välilehdellä ja tallenna se suosikkeihin
-        </p>
+      <div className="glass-card p-10 text-center space-y-3">
+        <Heart className="w-8 h-8 text-primary mx-auto" />
+        <p className="font-medium">Ei tallennettuja tuotteita vielä</p>
+        <p className="text-sm text-muted-foreground">Tallenna analyysejä "Tallenna suosikiksi" -painikkeella.</p>
       </div>
     );
   }
 
   return (
-    <div className="space-y-3">
-      <h2 className="text-lg font-bold text-gray-900">
-        Tallennetut tuotteet ({products.length})
-      </h2>
-
-      {products.map((product) => (
+    <div className="space-y-2">
+      {items.map((item) => (
         <div
-          key={product.id}
-          className="rounded-xl border border-gray-200 bg-white shadow-sm overflow-hidden"
+          key={item.id}
+          className="glass-card p-3 flex gap-3 items-center cursor-pointer hover:shadow-soft transition-all"
+          onClick={() => setOpenItem(item)}
         >
-          <button
-            onClick={() => setSelected(product)}
-            className="w-full px-4 py-3 text-left hover:bg-gray-50 transition-colors"
-          >
-            <div className="flex items-start justify-between">
-              <div className="flex-1 min-w-0">
-                <h3 className="text-sm font-semibold text-gray-900 truncate">
-                  {product.name}
-                </h3>
-                {product.brand && (
-                  <p className="text-xs text-gray-500 mt-0.5">{product.brand}</p>
-                )}
-                {product.category && (
-                  <span className="mt-1 inline-block rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-medium text-gray-600">
-                    {product.category}
-                  </span>
-                )}
-              </div>
-
-              {/* Score badge */}
-              <div className="flex items-center gap-2 ml-3">
-                <span
-                  className={`text-xs font-bold px-2 py-1 rounded-full ${
-                    product.analysis.score >= 80
-                      ? "bg-emerald-50 text-emerald-700"
-                      : product.analysis.score >= 55
-                        ? "bg-amber-50 text-amber-700"
-                        : "bg-rose-50 text-rose-700"
-                  }`}
-                >
-                  {product.analysis.score}/100
-                </span>
-              </div>
+          {item.image ? (
+            <img src={item.image} alt="" className="w-14 h-14 rounded-xl object-cover flex-shrink-0" />
+          ) : (
+            <div className="w-14 h-14 rounded-xl mint-gradient flex items-center justify-center text-primary-foreground font-bold text-lg flex-shrink-0">
+              {item.score}
             </div>
-          </button>
+          )}
+
+          <div className="flex-1 min-w-0">
+            <div className="flex items-start justify-between gap-2">
+              <p className="font-medium text-sm truncate">{item.name}</p>
+              {item.userRating && <StarRating rating={item.userRating} />}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
+              {item.brand && (
+                <span className="text-xs text-muted-foreground">{item.brand}</span>
+              )}
+              {item.category && (
+                <span className="text-xs text-muted-foreground">· {item.category}</span>
+              )}
+              {item.size && (
+                <span className="text-xs text-muted-foreground">· {item.size}</span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2 mt-1">
+              <span className="text-xs text-muted-foreground">Pisteet {item.score}</span>
+              {item.findingCount !== undefined && item.findingCount > 0 && (
+                <span className="text-xs text-destructive">· {item.findingCount} huomiota</span>
+              )}
+              {item.detectedBenefits && item.detectedBenefits.length > 0 && (
+                <span className="text-xs text-primary-dark">· {item.detectedBenefits.slice(0, 2).join(", ")}</span>
+              )}
+            </div>
+
+            {item.userNotes && (
+              <p className="text-xs text-muted-foreground italic truncate mt-0.5">{item.userNotes}</p>
+            )}
+          </div>
 
           <button
-            onClick={() => {
-              removeProduct(product.id);
+            onClick={(e) => {
+              e.stopPropagation();
+              remove(item.id);
             }}
-            className="flex w-full items-center justify-center gap-1.5 border-t border-gray-100 bg-gray-50 py-2 text-xs font-medium text-gray-500 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+            aria-label={`Poista ${item.name}`}
+            className="w-9 h-9 rounded-full hover:bg-destructive/10 flex items-center justify-center text-destructive flex-shrink-0"
           >
-            <Trash2 className="h-3.5 w-3.5" />
-            <span>Poista</span>
+            <Trash2 className="w-4 h-4" />
           </button>
         </div>
       ))}

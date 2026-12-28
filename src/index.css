@@ -1,1 +1,124 @@
-@import "tailwindcss";
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 0 0% 12%;
+
+    --card: 145 40% 95%;
+    --card-foreground: 0 0% 12%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 0 0% 12%;
+
+    --primary: 145 40% 95%;
+    --primary-foreground: 0 0% 12%;
+    --primary-dark: 38 55% 38%;
+    --primary-light: 145 40% 90%;
+
+    --secondary: 145 40% 92%;
+    --secondary-foreground: 0 0% 12%;
+
+    --muted: 145 20% 93%;
+    --muted-foreground: 0 0% 25%;
+
+    --accent: 145 40% 88%;
+    --accent-foreground: 0 0% 12%;
+
+    --warning: 38 96% 56%;
+    --warning-foreground: 0 0% 12%;
+
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 0 0% 100%;
+
+    --success: 145 50% 40%;
+    --success-foreground: 0 0% 100%;
+
+    --border: 145 20% 85%;
+    --input: 145 20% 85%;
+    --ring: 38 55% 44%;
+
+    --radius: 1rem;
+
+    --gold-1: #A07830;
+    --gold-2: #E8C96A;
+    --gold-3: #F5E090;
+    --gold-4: #C8A040;
+    --gold-5: #8A6420;
+    --gold-solid: #C4973E;
+
+    --gradient-gold: linear-gradient(135deg, #A07830, #E8C96A, #F5E090, #C8A040, #8A6420);
+    --gradient-gold-h: linear-gradient(90deg, #A07830, #E8C96A, #F5E090, #C8A040, #8A6420);
+    --shadow-soft: 0 4px 20px -4px rgba(196,151,62,0.18);
+    --shadow-card: 0 3px 20px rgba(196,151,62,0.08);
+  }
+
+  * { @apply border-border; }
+
+  body {
+    @apply bg-white text-foreground antialiased;
+    font-family: 'DM Sans', sans-serif;
+  }
+
+  body.scanner-active { background: transparent !important; }
+  body.scanner-active > #root { visibility: hidden; }
+}
+
+@layer components {
+  /* Mint card with metallic gold border */
+  .glass-card {
+    background: #E8F4EE;
+    border-radius: 20px;
+    position: relative;
+    border: none;
+    box-shadow: 0 3px 20px rgba(196,151,62,0.08);
+  }
+  .glass-card::before {
+    content: '';
+    position: absolute;
+    inset: -1.5px;
+    border-radius: 21.5px;
+    background: linear-gradient(135deg,#A07830,#E8C96A,#F5E090,#C8A040,#8A6420);
+    z-index: -1;
+    opacity: 0.8;
+  }
+
+  /* Gold gradient text */
+  .gold-text {
+    background: var(--gradient-gold);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  /* Gold border pill utility */
+  .gold-pill {
+    position: relative;
+    border: 1.5px solid transparent;
+  }
+  .gold-pill::before {
+    content: '';
+    position: absolute;
+    inset: -1.5px;
+    border-radius: inherit;
+    background: var(--gradient-gold);
+    z-index: -1;
+  }
+
+  .soft-gradient {
+    background: #ffffff;
+  }
+
+  .mint-gradient {
+    background: var(--gradient-gold);
+  }
+
+  /* Metallic rule */
+  .gold-rule {
+    height: 1px;
+    background: linear-gradient(90deg, transparent, #A07830, #E8C96A, #F5E090, #E8C96A, #A07830, transparent);
+    opacity: 0.6;
+  }
+}

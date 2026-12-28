@@ -1,36 +1,94 @@
-// INCI Analyzer - Header Component
-// App header with logo, favorites badge, responsive mobile-first
-
-import { Heart, Sparkles } from "lucide-react";
-import { useFavorites } from "../stores/useFavorites";
-
 export default function Header() {
-  const favoritesCount = 0; // Will be connected to useFavorites store when built
-
   return (
-    <header className="sticky top-0 z-40 w-full bg-white/80 backdrop-blur-md border-b border-gray-100">
-      <div className="mx-auto flex max-w-2xl items-center justify-between px-4 py-3">
+    <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-xl" style={{ borderBottom: "1px solid rgba(196,151,62,0.2)" }}>
+      <div className="flex items-center gap-[18px] px-5 py-4 sm:px-8 sm:pt-10 sm:pb-7" style={{ maxWidth: 720, margin: "0 auto", width: "100%" }}>
         {/* Logo */}
-        <div className="flex items-center gap-2">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-emerald-400 to-teal-500 shadow-sm">
-            <Sparkles className="h-4 w-4 text-white" />
+        <div className="relative flex-shrink-0">
+          <div
+            style={{
+              width: 72, height: 72,
+              background: "hsl(145 40% 95%)",
+              borderRadius: 22,
+              position: "relative",
+            }}
+          >
+            {/* Gold border */}
+            <div style={{
+              position: "absolute", inset: -1.5, borderRadius: 23.5,
+              background: "linear-gradient(135deg,#A07830,#E8C96A,#F5E090,#C8A040,#8A6420)",
+              zIndex: 0,
+            }} />
+            <div style={{
+              position: "relative", zIndex: 1,
+              width: 70, height: 70, borderRadius: 21,
+              background: "hsl(145 40% 95%)",
+              display: "flex", alignItems: "center", justifyContent: "center",
+            }}>
+              <svg width="52" height="52" viewBox="0 0 48 48" fill="none">
+                <defs>
+                  <linearGradient id="gl" x1="0%" y1="0%" x2="100%" y2="100%" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stopColor="#A07830"/>
+                    <stop offset="40%" stopColor="#E8C96A"/>
+                    <stop offset="65%" stopColor="#F5E090"/>
+                    <stop offset="100%" stopColor="#8A6420"/>
+                  </linearGradient>
+                </defs>
+
+                {/* Petal 1 — pointing up */}
+                <g transform="rotate(0 24 24)">
+                  <path d="M24 24 C20 20 20 10 24 7 C28 10 28 20 24 24Z"
+                    stroke="url(#gl)" strokeWidth="1.1" fill="none" strokeLinejoin="round"/>
+                  <path d="M24 24 L24 7" stroke="url(#gl)" strokeWidth="0.45" opacity="0.65"/>
+                  <path d="M22 20 Q20.5 15 21.5 9" stroke="url(#gl)" strokeWidth="0.28" fill="none" opacity="0.55"/>
+                  <path d="M26 20 Q27.5 15 26.5 9" stroke="url(#gl)" strokeWidth="0.28" fill="none" opacity="0.55"/>
+                </g>
+
+                {/* Petal 2 — pointing lower-left */}
+                <g transform="rotate(120 24 24)">
+                  <path d="M24 24 C20 20 20 10 24 7 C28 10 28 20 24 24Z"
+                    stroke="url(#gl)" strokeWidth="1.1" fill="none" strokeLinejoin="round"/>
+                  <path d="M24 24 L24 7" stroke="url(#gl)" strokeWidth="0.45" opacity="0.65"/>
+                  <path d="M22 20 Q20.5 15 21.5 9" stroke="url(#gl)" strokeWidth="0.28" fill="none" opacity="0.55"/>
+                  <path d="M26 20 Q27.5 15 26.5 9" stroke="url(#gl)" strokeWidth="0.28" fill="none" opacity="0.55"/>
+                </g>
+
+                {/* Petal 3 — pointing lower-right */}
+                <g transform="rotate(240 24 24)">
+                  <path d="M24 24 C20 20 20 10 24 7 C28 10 28 20 24 24Z"
+                    stroke="url(#gl)" strokeWidth="1.1" fill="none" strokeLinejoin="round"/>
+                  <path d="M24 24 L24 7" stroke="url(#gl)" strokeWidth="0.45" opacity="0.65"/>
+                  <path d="M22 20 Q20.5 15 21.5 9" stroke="url(#gl)" strokeWidth="0.28" fill="none" opacity="0.55"/>
+                  <path d="M26 20 Q27.5 15 26.5 9" stroke="url(#gl)" strokeWidth="0.28" fill="none" opacity="0.55"/>
+                </g>
+
+                {/* Center dot */}
+                <circle cx="24" cy="24" r="2" stroke="url(#gl)" strokeWidth="1" fill="none"/>
+              </svg>
+            </div>
           </div>
-          <span className="text-lg font-bold text-gray-900">
-            INCI Analyzer
-          </span>
         </div>
 
-        {/* Favorites Badge */}
-        <button className="relative flex items-center gap-1.5 rounded-full border border-gray-200 bg-white px-3 py-1.5 text-sm text-gray-600 hover:bg-gray-50 hover:text-rose-500 transition-colors shadow-sm">
-          <Heart className="h-4 w-4" />
-          <span className="font-medium">Suosikit</span>
-          {favoritesCount > 0 && (
-            <span className="absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-rose-500 text-[10px] font-bold text-white shadow-md">
-              {favoritesCount > 99 ? "99+" : favoritesCount}
+        <div>
+          <h1 style={{ fontFamily: "'Cormorant Garamond', serif", fontSize: 30, fontWeight: 600, color: "#1E1E1E", letterSpacing: 0.4 }}>
+            Kosmetiikkaseula
+          </h1>
+          <p style={{ fontSize: 12, letterSpacing: "2.8px", textTransform: "uppercase", fontWeight: 500, marginTop: 5 }}>
+            <span style={{
+              background: "linear-gradient(90deg,#7A5A20,#C8A040,#8A6420)",
+              WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent", backgroundClip: "text",
+            }}>
+              Clean Beauty Analyzer
             </span>
-          )}
-        </button>
+          </p>
+        </div>
       </div>
+
+      {/* Metallic rule */}
+      <div style={{
+        height: 1,
+        background: "linear-gradient(90deg,transparent,#A07830,#E8C96A,#F5E090,#E8C96A,#A07830,transparent)",
+        opacity: 0.5,
+      }} />
     </header>
   );
 }

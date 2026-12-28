@@ -1,59 +1,62 @@
-// INCI Analyzer - Tabs Component
-// Navigation tabs for the analysis view
+import { LucideIcon } from "lucide-react";
 
-import { useState } from "react";
-import { FileText, Camera, Barcode, Search } from "lucide-react";
-
-export type TabId = "text" | "camera" | "barcode" | "search";
-
-interface TabConfig {
-  id: TabId;
+export interface TabItem {
+  id: string;
   label: string;
-  icon: typeof FileText;
+  icon: LucideIcon;
 }
 
-const TABS: TabConfig[] = [
-  { id: "text", label: "INCI-teksti", icon: FileText },
-  { id: "camera", label: "Kamera", icon: Camera },
-  { id: "barcode", label: "Viivakoodi", icon: Barcode },
-  { id: "search", label: "Haku", icon: Search },
-];
-
-interface TabsProps {
-  activeTab?: TabId;
-  onTabChange?: (tab: TabId) => void;
+interface Props {
+  tabs: TabItem[];
+  active: string;
+  onChange: (id: string) => void;
 }
 
-export default function Tabs({ activeTab: controlledTab, onTabChange }: TabsProps) {
-  const [internalTab, setInternalTab] = useState<TabId>("text");
-  const activeTab = controlledTab ?? internalTab;
+const GOLD = "linear-gradient(135deg,#A07830,#E8C96A,#F5E090,#C8A040,#8A6420)";
+const MINT = "#E8F4EE";
 
-  const handleTabChange = (tabId: TabId) => {
-    if (onTabChange) {
-      onTabChange(tabId);
-    } else {
-      setInternalTab(tabId);
-    }
-  };
-
+export default function Tabs({ tabs, active, onChange }: Props) {
   return (
-    <div className="flex gap-1 rounded-xl bg-gray-100 p-1">
-      {TABS.map((tab) => {
-        const Icon = tab.icon;
-        const isActive = activeTab === tab.id;
-
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 10 }}>
+      {tabs.map((t) => {
+        const Icon = t.icon;
+        const isActive = t.id === active;
         return (
           <button
-            key={tab.id}
-            onClick={() => handleTabChange(tab.id)}
-            className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition-all ${
-              isActive
-                ? "bg-white text-gray-900 shadow-sm"
-                : "text-gray-500 hover:text-gray-700"
-            }`}
+            key={t.id}
+            onClick={() => onChange(t.id)}
+            style={{
+              display: "flex", flexDirection: "column", alignItems: "center",
+              gap: 5, padding: "14px 10px 13px",
+              borderRadius: 18, background: "none",
+              border: "none", cursor: "pointer",
+              transition: "all 0.2s",
+              position: "relative",
+              boxShadow: isActive ? "0 2px 12px rgba(196,151,62,0.15)" : "none",
+            }}
           >
-            <Icon className="h-4 w-4" />
-            <span className="hidden sm:inline">{tab.label}</span>
+            {/* border */}
+            <div style={{
+              position: "absolute", inset: -1.5, borderRadius: 19.5,
+              background: isActive ? GOLD : "rgba(0,0,0,0.1)",
+              zIndex: 0,
+            }} />
+            {/* fill */}
+            <div style={{
+              position: "absolute", inset: 0, borderRadius: 18,
+              background: MINT,
+              zIndex: 1,
+            }} />
+            <div style={{ position: "relative", zIndex: 2, display: "flex", flexDirection: "column", alignItems: "center", gap: 7 }}>
+              <Icon size={26} strokeWidth={1.4} color={isActive ? "#A07830" : "#444"} />
+              <span style={{
+                fontSize: 13, fontWeight: 500,
+                color: isActive ? "#1a1a1a" : "#333",
+                fontFamily: "'DM Sans', sans-serif",
+              }}>
+                {t.label}
+              </span>
+            </div>
           </button>
         );
       })}

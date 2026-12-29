@@ -76,7 +76,7 @@ Vitest. Tuotetiedot: [Open Beauty Facts](https://world.openbeautyfacts.org).
 Ainesosaluettelon käsittely: Python. Ainesosatietojen lähteinä EU:n
 säädökset ja CosIng-tietokanta, katso [tietokannan kuvaus](src/data/cosing/README.md).
 
-Sovellus on toteutettu tekoälyavusteisesti (Lovable, Claude Code ja Cursor).
+Sovellus on toteutettu tekoälyavusteisesti (Lovable ja Claude Code).
 
 ## Käynnistys
 

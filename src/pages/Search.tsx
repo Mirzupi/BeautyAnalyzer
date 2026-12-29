@@ -1,36 +1,74 @@
 import { useEffect, useMemo, useState } from "react";
 import GoogleSearchButton from "@/components/GoogleSearchButton";
-import { filterOBFResults, ActiveAttrs } from "@/utils/filterOBFResults";
+import { filterProducts } from "@/utils/filterProducts";
 import { Check, Loader2, Search as SearchIcon } from "lucide-react";
-import { parseSmartSearch } from "@/utils/parseSmartSearch";
+import { parseSmartSearch, ParsedQuery } from "@/utils/parseSmartSearch";
 import { searchProducts, getByBarcode, OBFProduct } from "@/utils/obfApi";
 import Chips from "@/components/Chips";
 import AnalyzerView from "@/components/AnalyzerView";
-import { CUSTOM_PROFILE_ID, PRESET_PROFILES, getProfile, useProfiles } from "@/store/useProfiles";
+import { CUSTOM_PROFILE_ID, PRESET_PROFILES, searchFilters, useProfiles } from "@/store/useProfiles";
+import { usePreferences, FilterMap } from "@/store/usePreferences";
+import { useInventory } from "@/hooks/useInventory";
 import { toast } from "sonner";
 import { get as idbGet, set as idbSet } from "idb-keyval";
 
 const HISTORY_KEY = "ks3-search-history";
 
+/** What the search leaves out, by category. */
+const EXCLUDED_LABELS: Partial<Record<keyof FilterMap, string>> = {
+  allergen: "allergeeneja",
+  fragrance: "hajusteita",
+  alcohol: "kuivattavia alkoholeja",
+  silicone: "silikoneja",
+  animal: "eläinperäisiä aineita",
+  comedogenic: "ihohuokosia tukkivia aineita",
+  pregnancy: "raskausriskiaineita",
+};
+
+const NO_FILTERS: FilterMap = {
+  harmful: false,
+  allergen: false,
+  fragrance: false,
+  alcohol: false,
+  silicone: false,
+  comedogenic: false,
+  animal: false,
+  pregnancy: false,
+  note: false,
+};
+
 export default function Search() {
   const [q, setQ] = useState("");
   const [loading, setLoading] = useState(false);
   // Everything the last search returned, before the profile's rules.
-  const [found, setFound] = useState<{ products: OBFProduct[]; attributes: ActiveAttrs } | null>(null);
+  const [found, setFound] = useState<{ products: OBFProduct[]; attributes: ParsedQuery["attributes"] } | null>(null);
   const [bannerVisible, setBannerVisible] = useState(false);
   const [history, setHistory] = useState<string[]>([]);
   const [selected, setSelected] = useState<OBFProduct | null>(null);
   const [loadingDetails, setLoadingDetails] = useState(false);
   const activeProfileId = useProfiles((s) => s.activeProfileId);
   const setActiveProfile = useProfiles((s) => s.setActiveProfile);
-  const { searchAttributes } = getProfile(activeProfileId);
+  const customAllergens = usePreferences((s) => s.customAllergens);
+  const inventory = useInventory();
+
+  // "Omat asetukset" highlights so many categories by default that it would
+  // hide most products, so there only the query and own allergens count.
+  const profileFilters =
+    activeProfileId === CUSTOM_PROFILE_ID ? NO_FILTERS : searchFilters(activeProfileId);
 
   const parsed = useMemo(() => parseSmartSearch(q), [q]);
   // Filtered here rather than when searching, so that the list follows the
-  // profile. Keywords in the query win over the profile's own rules.
+  // profile. Keywords in the query add to the profile's own rules.
   const filterInfo = useMemo(
-    () => found && filterOBFResults(found.products, { ...searchAttributes, ...found.attributes }),
-    [found, searchAttributes]
+    () =>
+      found &&
+      filterProducts(
+        found.products,
+        { ...profileFilters, ...found.attributes },
+        customAllergens,
+        inventory
+      ),
+    [found, profileFilters, customAllergens, inventory]
   );
   const results = filterInfo?.products ?? [];
 
@@ -46,21 +84,12 @@ export default function Search() {
     return () => clearTimeout(hide);
   }, [filterInfo]);
 
-  // Show chips for filters that will be applied — both query keywords AND
-  // the active profile's own (the Vegaani profile shows the "Vegaani" chip
-  // even without typing "vegaani").
-  const effectiveAttrs = {
-    ...searchAttributes,
-    ...parsed.attributes,
-  };
-  const detected: string[] = [];
-  if (effectiveAttrs.fragrance) detected.push("Hajusteeton");
-  if (effectiveAttrs.alcohol) detected.push("Alkoholiton");
-  if (effectiveAttrs.silicone) detected.push("Silikoniton");
-  if (effectiveAttrs.vegan) detected.push("Vegaani");
-  if (effectiveAttrs.comedogenic) detected.push("Akne-ystävällinen");
-  if (effectiveAttrs.pregnancy) detected.push("Raskaus-turvallinen");
-  if (effectiveAttrs.allergen) detected.push("Herkkä iho");
+  // What will be left out: the profile's categories and the query's keywords.
+  const effectiveFilters = { ...profileFilters, ...parsed.attributes };
+  const excluded = (Object.keys(EXCLUDED_LABELS) as (keyof FilterMap)[])
+    .filter((k) => effectiveFilters[k])
+    .map((k) => EXCLUDED_LABELS[k]!);
+  if (customAllergens.length > 0) excluded.push("omia allergeenejasi");
 
   const runSearch = async () => {
     if (!q.trim()) return;
@@ -136,7 +165,12 @@ export default function Search() {
             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : "Hae"}
           </button>
         </div>
-        {detected.length > 0 && <Chips items={detected} variant="primary" />}
+        {excluded.length > 0 && (
+          <div className="space-y-2">
+            <p className="text-xs text-muted-foreground">Haku jättää pois tuotteet, joissa on tunnettuja</p>
+            <Chips items={excluded} variant="primary" />
+          </div>
+        )}
         {parsed.suggestedProfile && (
           <p className="text-xs text-muted-foreground">
             Ehdotettu profiili: <span className="font-medium text-primary-dark">{parsed.suggestedProfile}</span>
@@ -157,7 +191,7 @@ export default function Search() {
         >
           <Check className="w-4 h-4 shrink-0 text-primary-dark" />
           <span>
-            Suodatettu {filterInfo.kept} tuotetta ({filterInfo.removed} poistettu asetusten perusteella)
+            Näytetään {filterInfo.kept} tuotetta, {filterInfo.removed} jätettiin pois
           </span>
         </div>
       )}
@@ -203,7 +237,7 @@ export default function Search() {
           {filterInfo && !loading && results.length === 0 && (
             <p className="glass-card p-6 text-center text-sm">
               {filterInfo.total > 0
-                ? "Kaikki löydetyt tuotteet karsiutuivat valitun profiilin perusteella."
+                ? "Kaikissa löydetyissä tuotteissa oli jotain, mitä haku jättää pois. Kokeile toista hakusanaa tai profiilia."
                 : "Tuotteita ei löytynyt. Kokeile toista hakusanaa."}
             </p>
           )}

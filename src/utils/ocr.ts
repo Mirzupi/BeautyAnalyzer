@@ -127,9 +127,10 @@ function cleanInciText(text: string): string {
  * This avoids re-downloading the language packs (eng + fin + swe) on every
  * photo the user takes. The worker is initialised lazily on first use.
  *
- * The cached worker does NOT carry a progress callback; the caller's
- * `onProgress` is wired per-call via a wrapper logger set before recognize().
+ * Tesseract takes its logger only when the worker is created, so the logger
+ * passes the progress on to whichever call is running at the moment.
  */
+let _onProgress: ((p: number) => void) | undefined;
 let _workerInstance: Awaited<ReturnType<typeof createWorker>> | null = null;
 let _workerReady: Promise<Awaited<ReturnType<typeof createWorker>>> | null = null;
 
@@ -138,7 +139,11 @@ async function getWorker(): Promise<Awaited<ReturnType<typeof createWorker>>> {
   if (_workerReady) return _workerReady;
 
   _workerReady = (async () => {
-    const w = await createWorker(["eng", "fin", "swe"], 1);
+    const w = await createWorker(["eng", "fin", "swe"], 1, {
+      logger: (m) => {
+        if (m.status === "recognizing text") _onProgress?.(m.progress);
+      },
+    });
     await w.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_BLOCK });
     _workerInstance = w;
     return w;
@@ -174,15 +179,7 @@ export async function runOCR(
   // 2. Get (or lazily create) the singleton worker.
   const worker = await getWorker();
 
-  // Wire the progress callback for this specific call via the logger parameter.
-  // Tesseract.js v5 supports setParameters but not per-recognize logger;
-  // we set it on the worker before each call and reset after.
-  if (onProgress) {
-    // @ts-expect-error — internal logger property; not in public types but stable
-    worker.logger = (m: { status: string; progress: number }) => {
-      if (m.status === "recognizing text") onProgress(m.progress);
-    };
-  }
+  _onProgress = onProgress;
 
   // 3. Run recognition and post-process.
   const { data } = await worker.recognize(prepared as string);

@@ -183,6 +183,7 @@ function typoCount(token: string, name: string): number | undefined {
 }
 
 type MatchKind = "exact" | "partial" | "fuzzy";
+type Match = { info: IngredientInfo; kind: MatchKind };
 
 /** Name on the EU lists. Parts of "A/B" count as synonyms, except in polymers. */
 function findInInventory(token: string, inventory: Inventory): IngredientInfo | undefined {
@@ -208,7 +209,7 @@ function findInInventory(token: string, inventory: Inventory): IngredientInfo | 
  * A wrong match is worse than no match, so anything less certain is left
  * unknown and shown as such.
  */
-function findMatch(token: string, inventory?: Inventory): { info: IngredientInfo; kind: MatchKind } | undefined {
+function searchMatch(token: string, inventory?: Inventory): Match | undefined {
   const n = normalize(token);
   if (!n) return;
 
@@ -236,6 +237,20 @@ function findMatch(token: string, inventory?: Inventory): { info: IngredientInfo
     if (typos !== undefined && (!best || typos < best.typos)) best = { info, typos };
   }
   return best && { info: best.info, kind: "fuzzy" };
+}
+
+/** Results for the tokens seen last. Products share most of their ingredients. */
+const matchCache = new Map<string, Match | undefined>();
+const MAX_CACHED_MATCHES = 5000;
+let cachedInventory: Inventory | undefined;
+
+function findMatch(token: string, inventory?: Inventory): Match | undefined {
+  if (inventory !== cachedInventory || matchCache.size >= MAX_CACHED_MATCHES) {
+    matchCache.clear();
+    cachedInventory = inventory;
+  }
+  if (!matchCache.has(token)) matchCache.set(token, searchMatch(token, inventory));
+  return matchCache.get(token);
 }
 
 /** Finnish names, normalised, with the ingredient they stand for. */

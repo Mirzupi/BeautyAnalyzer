@@ -1,22 +1,13 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { FilterMap, DEFAULT_FILTERS, usePreferences } from "./usePreferences";
-import type { ActiveAttrs } from "@/utils/filterOBFResults";
 import type { Severity } from "@/data/ingredients";
 
 export interface Profile {
   id: string;
   name: string;
-  /**
-   * Categories highlighted in the analyzer view (used for ingredient scoring).
-   * Tightly focused on the profile's primary concern.
-   */
+  /** Categories the analysis highlights in this profile. */
   filters: FilterMap;
-  /**
-   * Attributes used to filter products from Open Beauty Facts search results.
-   * Empty for "Custom" — user filters explicitly via search keywords.
-   */
-  searchAttributes: ActiveAttrs;
 }
 
 /**
@@ -47,31 +38,26 @@ export const PRESET_PROFILES: Profile[] = [
     // pick a focused preset still see the most common concerns. Tweak the
     // individual category toggles in Asetukset.
     filters: DEFAULT_FILTERS,
-    searchAttributes: {},
   },
   {
     id: "sensitive",
     name: "Herkkä iho",
     filters: focusedFilters({ harmful: true, allergen: true, fragrance: true, alcohol: true }),
-    searchAttributes: { fragrance: true, allergen: true, alcohol: true },
   },
   {
     id: "pregnancy",
     name: "Raskaus",
     filters: focusedFilters({ harmful: true, pregnancy: true, fragrance: true }),
-    searchAttributes: { pregnancy: true, fragrance: true },
   },
   {
     id: "vegan",
     name: "Vegaani",
     filters: focusedFilters({ harmful: true, animal: true }),
-    searchAttributes: { vegan: true },
   },
   {
     id: "acne",
     name: "Akne",
     filters: focusedFilters({ harmful: true, comedogenic: true, silicone: true, alcohol: true }),
-    searchAttributes: { comedogenic: true, silicone: true, alcohol: true },
   },
 ];
 
@@ -79,6 +65,18 @@ export const CUSTOM_PROFILE_ID = "custom";
 
 export const getProfile = (id: string): Profile =>
   PRESET_PROFILES.find((p) => p.id === id) ?? PRESET_PROFILES[0];
+
+const SEARCH_FILTERS = new Map(
+  PRESET_PROFILES.map((p) => [p.id, { ...p.filters, harmful: false }])
+);
+
+/**
+ * Categories that make the product search leave a product out: the profile's
+ * own concern. "Harmful" only gives a warning in the analysis, because it
+ * would hide a third of the products from someone who only looks for vegan ones.
+ */
+export const searchFilters = (id: string): FilterMap =>
+  SEARCH_FILTERS.get(id) ?? SEARCH_FILTERS.get(CUSTOM_PROFILE_ID)!;
 
 interface State {
   /** One profile is active at a time: choosing another one replaces it. */
